@@ -56,14 +56,14 @@ def item(title, h, coins=("SOL",), link="https://x.y/1", **kw):
 
 
 def test_merge_dedupes_expires_and_caps():
-    old = [item("Same story", 5, link="https://news.google.com/z", i18n={"ru": "Та же"}), item("Too old", cn.TTL_H + 1), {"broken": 1}]
-    fresh = [item("Same story!", 4, link="https://coindesk.com/z")] + [item(f"Story {n}", n) for n in range(1, 20)] + [item("ETH one", 30, ("ETH",))]
+    old = [item("Solana same story", 5, link="https://news.google.com/z", i18n={"ru": "Та же"}), item("Solana too old", cn.TTL_H + 1), {"broken": 1}]
+    fresh = [item("Solana same story!", 4, link="https://coindesk.com/z")] + [item(f"Solana story {n}", n) for n in range(1, 20)] + [item("Ethereum one", 30, ("ETH",))]
     out = cn.merge(old, fresh, NOW)
-    same = [i for i in out if i["title_en"].startswith("Same")]
+    same = [i for i in out if i["title_en"].startswith("Solana same")]
     assert len(same) == 1 and same[0]["i18n"] == {"ru": "Та же"} and same[0]["link"] == "https://coindesk.com/z"
-    assert not any(i["title_en"] == "Too old" for i in out)
+    assert not any(i["title_en"] == "Solana too old" for i in out)   # у SOL хватает свежих новостей
     assert sum("SOL" in i["coins"] for i in out) == cn.PER_COIN
-    assert any(i["title_en"] == "ETH one" for i in out)   # активная монета не вытесняет остальные
+    assert any(i["title_en"] == "Ethereum one" for i in out)   # активная монета не вытесняет остальные
 
 
 def test_translate_fallback_and_retry_limit():
@@ -100,6 +100,52 @@ def test_export_site_writes_coins_and_tags(tmp_path, monkeypatch):
 
 def test_all_sources_down_keeps_previous_feed(monkeypatch):
     monkeypatch.setattr(cn, "_fetch", lambda s: [])
-    prev = {"updated": "2026-12-26T10:00:00+00:00", "items": [item("Kept", 2, i18n={"ru": "x"})]}
+    prev = {"updated": "2026-12-26T10:00:00+00:00", "items": [item("Solana kept", 2, i18n={"ru": "x"})]}
     out = cn.build(NOW, prev)
-    assert [i["title_en"] for i in out["items"]] == ["Kept"] and out["updated"] == prev["updated"]
+    assert [i["title_en"] for i in out["items"]] == ["Solana kept"] and out["updated"] == prev["updated"]
+
+
+# заголовки из первой живой ленты 26.12.2026
+@pytest.mark.parametrize("title", [
+    "Gauntlet eUSD Core on Ethereum Risk Rating: Grade A+", "CASH (Solana) Risk Rating: Grade A", "Solana Memecoin Prices",
+    "Solana Memecoin Prices, Volume & Market Cap", "ZEC to PKR | Zcash to Pakistani Rupee Converter",
+    "Why Ether Beats Hyperliquid in 2027 | CoinDesk Videos", "Today in Crypto: Bitcoin ETFs Rally, Security Risks, Sberbank Trading"])
+def test_service_pages_are_dropped(title):
+    assert cn.merge([item(title, 1)], [], NOW) == []
+
+
+@pytest.mark.parametrize("title,want", [
+    ("Ripple brings forward XRP’s quantum security upgrade with March 2027 vote target", ["XRP"]),
+    ("Bitcoin taps $50K, but Glassnode warns the market bottom may not be in", ["BTC"]),
+    ("XRP and SOL dominate altcoin ETF flows in 2026 as ZEC, HYPE emerge as new contenders", ["SOL", "XRP", "HYPE", "ZEC"]),
+    ("Cardano asks ADA voters to update its constitution ahead of a major upgrade", ["ADA"]),
+    ("Ondo Finance and Mizuho affiliate to explore tokenization of Japanese ETFs", ["ONDO"]),
+    ("Zcash, Bitcoin Surge As Anthropic Highlights Post-Quantum Cryptography Efforts", ["BTC", "ZEC"])])
+def test_real_headlines_are_kept(title, want):
+    assert [i["coins"] for i in cn.merge([item(title, 1)], [], NOW)] == [want]
+
+
+def test_rare_coin_keeps_week_old_news():
+    out = cn.merge([], [item(f"Polkadot news {n}", 80 + n, ("DOT",)) for n in range(6)] + [item("Polkadot ancient", 200, ("DOT",))], NOW)
+    assert len(out) == cn.RARE_MIN and not any("ancient" in i["title_en"] for i in out)
+
+
+def test_same_article_under_second_title_is_dropped():
+    g = {"outlet": "Cointelegraph"}
+    out = cn.merge([], [{**item("Bitcoin taps $50K, but Glassnode warns", 5, link="https://cointelegraph.com/a"), **g},
+                        {**item("History Suggests That Bitcoin Lows Not Yet Safe", 4.95, link="https://news.google.com/a"), **g},
+                        {**item("Bitcoin miners sell reserves", 3, link="https://news.google.com/b"), **g}], NOW)
+    assert [i["title_en"] for i in out] == ["Bitcoin miners sell reserves", "Bitcoin taps $50K, but Glassnode warns"]
+
+
+def test_names_are_unambiguous_only_in_crypto_outlets():
+    for title, coin in [("Avalanche cuts fees again", "AVAX"), ("Sui suffers two-hour outage", "SUI"), ("Cosmos votes on inflation", "ATOM")]:
+        assert cn.tag(title) == [] and cn.tag(title, crypto=True) == [coin]
+    assert cn.tag("Fed Optimism Lifts Bitcoin", crypto=True) == ["BTC"]
+
+
+def test_every_coin_is_searched_by_a_name_people_write():
+    # двойные запросы вида «Avalanche AVAX» в кавычках почти ничего не находят
+    urls = " ".join(u for o, u in cn._feeds() if not o)
+    for c in cn.COINS:
+        assert cn.quote_plus(f'"{c[2]}"') in urls and not any(w.isupper() and w == c[0] for w in c[2].split()[1:])

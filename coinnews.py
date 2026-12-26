@@ -21,7 +21,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, unquote_plus
 
 import feedparser
 import requests
@@ -29,6 +29,8 @@ import requests
 UA = "Mozilla/5.0 (CANDEL)"
 TIMEOUT = 20
 TTL_H = 72            # сколько часов новость живёт в ленте
+TTL_RARE_H = 168      # …а для монет, о которых пишут редко, — до недели,
+RARE_MIN = 3          # пока на монету не наберётся столько новостей
 PER_COIN = 8          # не больше стольких новостей на монету
 MAX_ITEMS = 160
 MAX_TRANSLATE = 40    # новых заголовков на перевод за один запуск
@@ -47,34 +49,34 @@ COINS: list[tuple] = [
     ("TRX", "TRON", "TRON", [r"tron network", r"tron dao", r"trondao", r"justin sun"]),
     ("HYPE", "Hyperliquid", "Hyperliquid", [r"hyperliquid"]),
     ("LINK", "Chainlink", "Chainlink", [r"chainlink"]),
-    ("AVAX", "Avalanche", "Avalanche AVAX", [r"avalanche(?='s| foundation| network| blockchain| treasury| token| \(avax)"]),
-    ("SUI", "Sui", "Sui network", [r"sui network", r"sui foundation", r"sui blockchain"]),
+    ("AVAX", "Avalanche", "Avalanche", [r"avalanche(?='s| foundation| network| blockchain| treasury| token| \(avax)"]),
+    ("SUI", "Sui", "Sui", [r"sui network", r"sui foundation", r"sui blockchain"]),
     ("TON", "Toncoin", "Toncoin", [r"toncoin", r"ton foundation", r"the open network"]),
     ("NEAR", "NEAR Protocol", "NEAR Protocol", [r"near protocol", r"near foundation", r"near intents"]),
     ("DOT", "Polkadot", "Polkadot", [r"polkadot"]),
     ("LTC", "Litecoin", "Litecoin", [r"litecoin"]),
     ("BCH", "Bitcoin Cash", "Bitcoin Cash", [r"bitcoin cash"]),
-    ("XLM", "Stellar", "Stellar XLM", [r"stellar(?= network| development| blockchain| lumens)"]),
+    ("XLM", "Stellar", "Stellar", [r"stellar(?= network| development| blockchain| lumens)"]),
     ("HBAR", "Hedera", "Hedera", [r"hedera"]),
     ("ZEC", "Zcash", "Zcash", [r"zcash"]),
     ("XMR", "Monero", "Monero", [r"monero"]),
     ("UNI", "Uniswap", "Uniswap", [r"uniswap"]),
     ("AAVE", "Aave", "Aave", [r"aave"]),
     ("ARB", "Arbitrum", "Arbitrum", [r"arbitrum"]),
-    ("OP", "Optimism", "OP Mainnet Optimism", [r"optimism(?='s| network| foundation| mainnet| collective| superchain)", r"op mainnet", r"op labs"]),
+    ("OP", "Optimism", "Optimism", [r"optimism(?='s| network| foundation| mainnet| collective| superchain)", r"op mainnet", r"op labs"]),
     ("APT", "Aptos", "Aptos", [r"aptos"]),
-    ("ATOM", "Cosmos", "Cosmos ATOM", [r"cosmos hub", r"cosmos(?= labs| ecosystem| blockchain)"]),
-    ("ICP", "Internet Computer", "Internet Computer ICP", [r"internet computer", r"dfinity"]),
+    ("ATOM", "Cosmos", "Cosmos", [r"cosmos hub", r"cosmos(?= labs| ecosystem| blockchain)"]),
+    ("ICP", "Internet Computer", "Internet Computer", [r"internet computer", r"dfinity"]),
     ("TAO", "Bittensor", "Bittensor", [r"bittensor"]),
-    ("RENDER", "Render", "Render Network", [r"render network"]),
-    ("ONDO", "Ondo", "Ondo Finance", [r"ondo finance", r"ondo"]),
+    ("RENDER", "Render", "Render", [r"render network"]),
+    ("ONDO", "Ondo", "Ondo", [r"ondo finance", r"ondo"]),
     ("ENA", "Ethena", "Ethena", [r"ethena"]),
-    ("JUP", "Jupiter", "Jupiter Solana exchange", [r"jupiter exchange", r"jupiter(?= dex| aggregator| perps)"]),
-    ("PEPE", "Pepe", "Pepe memecoin", [r"pepe(?= coin| memecoin| token| price)"]),
+    ("JUP", "Jupiter", "Jupiter", [r"jupiter exchange", r"jupiter(?= dex| aggregator| perps)"]),
+    ("PEPE", "Pepe", "PEPE", [r"pepe(?= coin| memecoin| token| price)"]),
     ("SHIB", "Shiba Inu", "Shiba Inu", [r"shiba inu"]),
-    ("TRUMP", "Official Trump", "Trump memecoin", [r"trump(?:'s)? (?:meme ?coin|coin|token)"]),
+    ("TRUMP", "Official Trump", "TRUMP", [r"trump(?:'s)? (?:meme ?coin|coin|token)"]),
     ("WLD", "Worldcoin", "Worldcoin", [r"worldcoin", r"world network"]),
-    ("ASTER", "Aster", "Aster DEX", [r"aster(?= dex| token| exchange)"]),
+    ("ASTER", "Aster", "Aster", [r"aster(?= dex| token| exchange)"]),
 ]
 # тикеры, которые в заголовке заглавными буквами почти всегда означают что-то другое
 STRICT = {"NEAR", "LINK", "OP", "DOT", "HYPE", "TON", "TRUMP", "RENDER", "ICP", "UNI", "ATOM", "APT", "ARB", "PEPE"}
@@ -94,17 +96,25 @@ def _ticker_rx(t: str) -> str:
 
 _RX = [(t, re.compile(_ticker_rx(t)), re.compile(r"(?<!\w)(?:" + "|".join(names) + r")(?!\w)", re.I))
        for t, _, _, names in COINS]
+# имена, которые в крипто-издании с большой буквы однозначны, а в общей ленте — нет (лавина, космос, Юпитер)
+_CRYPTO_RX = {t: re.compile(rf"(?<!\w){n}(?!\w)") for t, n in
+              {"AVAX": "Avalanche", "SUI": "Sui", "ASTER": "Aster", "ATOM": "Cosmos", "JUP": "Jupiter"}.items()}
 _BCH = re.compile(r"bitcoin cash", re.I)
 _LIST_RX = {t: re.compile(rf"(?<![\w$]){t}(?!\w)") for t, *_ in COINS}
 
 
-def tag(title: str, assets: str = "", handle: str = "") -> list[str]:
-    """Монеты, о которых текст. assets — короткий список активов от ИИ: там тикеры однозначны."""
+def tag(title: str, assets: str = "", handle: str = "", crypto: bool = False) -> list[str]:
+    """Монеты, о которых текст. assets — короткий список активов от ИИ: там тикеры однозначны.
+    crypto — заголовок из крипто-издания: имена вроде Avalanche и Cosmos там означают монету."""
     title, assets = title or "", assets or ""
     out = []
+    # «XRP and SOL dominate ETF flows as ZEC, HYPE emerge»: рядом с однозначным тикером строгие тоже однозначны
+    listed = any(rx.search(title) for t, rx in _LIST_RX.items() if t not in STRICT)
     for t, tick, name in _RX:
         text = _BCH.sub(" ", title) if t == "BTC" else title
-        if tick.search(text) or name.search(text) or _LIST_RX[t].search(assets) or name.search(assets):
+        if tick.search(text) or name.search(text) or _LIST_RX[t].search(assets) or name.search(assets) \
+                or (listed and t in STRICT and _LIST_RX[t].search(title)) \
+                or (crypto and t in _CRYPTO_RX and _CRYPTO_RX[t].search(title)):
             out.append(t)
     h = HANDLES.get(handle.lower().lstrip("@")) if handle else None
     if h and h not in out:
@@ -128,7 +138,11 @@ NOISE = re.compile(
     r"price predict\w*|price analys\w*|price forecast|could (?:hit|reach|surge|soar|rally|explode)|will .{0,40}(?:hit|reach) \$|"
     r"\bbest\b.{0,40}\b(?:buy|coins?|crypto|presale|wallets?|exchanges?|casinos?)|presale|sponsored|press release|"
     r"partner content|how to\b|podcast|newsletter|here'?s why|top \d+|\d+ (?:coins|altcoins|tokens) to|giveaway|casino|"
-    r"what is\b|explained$|quiz|horoscope", re.I)
+    r"what is\b|explained$|quiz|horoscope|"
+    # служебные страницы изданий, которые Google News отдаёт как новости: рейтинги, конвертеры, котировки, видео
+    r"risk rating|\bconverter\b|^\S+ to \S+ \||\bprices?(?:$|, | today| chart| index)|market cap(?:$| \|)|\bvideos?$|"
+    r"^today in crypto|^crypto today", re.I)
+RUBRIC = re.compile(r"^(?:morning minute|exclusive|breaking|update|the daily)\s*:\s*", re.I)
 
 
 def log(msg: str) -> None:
@@ -137,11 +151,13 @@ def log(msg: str) -> None:
 
 def _feeds() -> list[tuple[str, str]]:
     out = list(FEEDS)
+    # BTC и ETH — отдельно и за 2 дня: их новостей так много, что в общем запросе они вытесняют остальные монеты
     q = [c[2] for c in COINS]
-    for i in range(0, len(q), 4):
-        names = " OR ".join(f'"{x}"' for x in q[i:i + 4])
-        out.append(("", "https://news.google.com/rss/search?q=" + quote_plus(f"({names}) ({SITES}) when:2d")
-                    + "&hl=en-US&gl=US&ceid=US:en"))
+    groups = [(q[:1], "2d"), (q[1:2], "2d")] + [(q[i:i + 3], "7d") for i in range(2, len(q), 3)]
+    for names, when in groups:
+        any_of = " OR ".join(f'"{x}"' for x in names)
+        out.append(("", "https://news.google.com/rss/search?q="
+                    + quote_plus(f'({any_of}) ({SITES}) -"risk rating" -converter when:{when}') + "&hl=en-US&gl=US&ceid=US:en"))
     return out
 
 
@@ -162,9 +178,10 @@ def _parse(outlet: str, content: bytes) -> list[dict]:
                 continue
             if m:
                 title = title[: m.start()].strip()
+        title = RUBRIC.sub("", title)
         if NOISE.search(title):
             continue
-        coins = tag(title)
+        coins = tag(title, crypto=True)
         if coins:
             items.append({"title_en": title, "link": link, "outlet": src, "coins": coins,
                           "ts": datetime.fromtimestamp(calendar.timegm(ts), tz=timezone.utc).isoformat()})
@@ -176,7 +193,11 @@ def _fetch(src: tuple[str, str]) -> list[dict]:
     try:
         r = requests.get(url, headers={"User-Agent": UA}, timeout=TIMEOUT)
         r.raise_for_status()
-        return _parse(outlet, r.content)
+        got = _parse(outlet, r.content)
+        if not got:
+            what = outlet or "Google News " + unquote_plus(url).split("q=(")[1].split(") (")[0]
+            log(f"{what}: подходящих новостей нет")
+        return got
     except Exception as e:  # noqa: BLE001
         log(f"{outlet or 'Google News'}: {type(e).__name__} {str(e)[:100]}")
         return []
@@ -187,29 +208,46 @@ def _key(title: str) -> str:
 
 
 def merge(old: list[dict], fresh: list[dict], now: datetime) -> list[dict]:
-    """Старые + новые без повторов: не старше TTL_H, не больше PER_COIN на монету. Перевод старых сохраняется."""
-    edge, seen = now - timedelta(hours=TTL_H), {}
+    """Старые + новые без повторов, не больше PER_COIN на монету. Перевод старых сохраняется.
+    Возраст — до TTL_H, а если о монете почти не пишут (меньше RARE_MIN новостей) — до TTL_RARE_H."""
+    seen: dict[str, dict] = {}
     for i in list(old) + list(fresh):
         try:
-            ts = datetime.fromisoformat(i["ts"])
+            ts, title = datetime.fromisoformat(i["ts"]), i["title_en"]
         except (KeyError, ValueError, TypeError):
             continue
-        if ts < edge or ts > now + timedelta(minutes=10):
+        if ts < now - timedelta(hours=TTL_RARE_H) or ts > now + timedelta(minutes=10):
             continue
-        k, cur = _key(i["title_en"]), None
+        # правила могли измениться с прошлого запуска — проверяем и уже опубликованное
+        coins = [] if NOISE.search(title) else tag(title, crypto=True)
+        if not coins:
+            continue
+        k = _key(title)
         cur = seen.get(k)
         if cur is None:
-            seen[k] = dict(i)
-        elif "news.google.com" in cur["link"] and "news.google.com" not in i["link"]:
+            seen[k] = {**i, "coins": coins, "_ts": ts}
+        elif _google(cur) and not _google(i):
             cur["link"] = i["link"]  # прямая ссылка на издание лучше, чем через Google
-    count, out = {}, []
-    for i in sorted(seen.values(), key=lambda x: datetime.fromisoformat(x["ts"]), reverse=True):
-        if all(count.get(c, 0) >= PER_COIN for c in i["coins"]):
+    items = sorted(seen.values(), key=lambda x: x["_ts"], reverse=True)
+    direct = [i for i in items if not _google(i)]
+    count: dict[str, int] = {}
+    out = []
+    for i in items:
+        # Google News часто знает статью под вторым заголовком: то же издание и монета, разница в несколько минут
+        if _google(i) and any(d["outlet"] == i["outlet"] and set(d["coins"]) & set(i["coins"])
+                              and abs(d["_ts"] - i["_ts"]) <= timedelta(minutes=10) for d in direct):
+            continue
+        limit = PER_COIN if i["_ts"] >= now - timedelta(hours=TTL_H) else RARE_MIN
+        if all(count.get(c, 0) >= limit for c in i["coins"]):
             continue
         for c in i["coins"]:
             count[c] = count.get(c, 0) + 1
-        out.append(i)
+        out.append({k: v for k, v in i.items() if k != "_ts"})
     return out[:MAX_ITEMS]
+
+
+def _google(i: dict) -> bool:
+    return "news.google.com" in i.get("link", "")
 
 
 # ------------------------------------------------------------------ перевод
@@ -224,8 +262,12 @@ def translate(items: list[dict], llm_json=None, fallback_ru=None) -> None:
         src = {str(n): i["title_en"] for n, i in enumerate(todo)}
 
         def one(lang):
-            d = llm_json(f"Translate these crypto news headlines into {LANGS[lang]}. Keep tickers, numbers and names, "
-                         "do not add facts. Return JSON {\"t\": {same keys: translation}}.\n\n"
+            d = llm_json(f"You are a native {LANGS[lang]} crypto news editor. Rewrite each English headline in natural "
+                         f"{LANGS[lang]}, the way a local crypto outlet would print it: idiomatic, not word for word. "
+                         "Keep tickers, numbers and the names of companies, products and people exactly as written "
+                         "(Venice, Strategy, Glassnode are names). Do not add or drop facts. "
+                         + ("Пиши «биткоин», «эфир», «майнинг», «дно рынка». " if lang == "ru" else "")
+                         + "Return JSON {\"t\": {same keys: translation}}.\n\n"
                          + json.dumps({"t": src}, ensure_ascii=False), max_tokens=4000)
             return lang, d.get("t") or {}
 
@@ -254,7 +296,10 @@ def build(now: datetime, prev: dict, llm_json=None, fallback_ru=None) -> dict:
         fresh = [i for part in pool.map(_fetch, _feeds()) for i in part]
     items = merge(prev.get("items") or [], fresh, now)
     translate(items, llm_json, fallback_ru)
-    log(f"собрано {len(fresh)}, в ленте {len(items)}, монет с новостями {len({c for i in items for c in i['coins']})}")
+    n = {t: sum(t in i["coins"] for i in items) for t, *_ in COINS}
+    log(f"собрано {len(fresh)}, в ленте {len(items)}, монет с новостями {sum(1 for v in n.values() if v)}")
+    log("по монетам: " + ", ".join(f"{t} {v}" for t, v in sorted(n.items(), key=lambda x: -x[1]) if v)
+        + " · пусто: " + " ".join(t for t, v in n.items() if not v))
     return {"updated": now.isoformat() if fresh else prev.get("updated"),
             "coins": [{"t": t, "n": n} for t, n, *_ in COINS], "items": items}
 
