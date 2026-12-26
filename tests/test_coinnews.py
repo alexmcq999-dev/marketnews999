@@ -144,11 +144,36 @@ def test_names_are_unambiguous_only_in_crypto_outlets():
     assert cn.tag("Fed Optimism Lifts Bitcoin", crypto=True) == ["BTC"]
 
 
-def test_every_coin_is_searched_by_a_name_people_write():
-    # двойные запросы вида «Avalanche AVAX» в кавычках почти ничего не находят
-    urls = " ".join(u for o, u in cn._feeds() if not o)
-    for c in cn.COINS:
-        assert cn.quote_plus(f'"{c[2]}"') in urls and not any(w.isupper() and w == c[0] for w in c[2].split()[1:])
+def test_every_coin_gets_its_own_simple_query():
+    urls = [u for o, u in cn._feeds() if not o]
+    assert len(urls) == len(cn.COINS) and len(set(urls)) == len(urls)
+    assert all("site%3A" not in u and "+OR+" not in u and "when%3A" in u for u in urls)
+    # точной фразой ищем только настоящие имена: «Jupiter Solana» в кавычках никто не напишет
+    assert {cn._gnews(c[2], 7).count("%22") for c in cn.COINS if c[0] in ("JUP", "PEPE", "ASTER", "TRUMP")} == {0}
+    assert not any(c[2].upper().endswith(" " + c[0]) for c in cn.COINS if c[0] != "TRUMP")
+
+
+def test_rotation_covers_all_coins():
+    seen = set()
+    for h in range(3):
+        part = [u for o, u in cn._feeds(NOW + timedelta(hours=h), full=False) if not o]
+        assert len(part) == cn.PER_RUN + 2
+        seen |= set(part)
+    assert len(seen) == len(cn.COINS)
+
+
+def test_full_round_every_12_hours_and_only_when_google_answers(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cn, "_fetch", lambda s: calls.append(s) or [])
+    a = cn.build(NOW, {})
+    assert len(calls) == len(cn.FEEDS) + len(cn.COINS) and a["full"] == NOW.isoformat()
+    calls.clear(); b = cn.build(NOW + timedelta(hours=1), a)
+    assert len(calls) == len(cn.FEEDS) + cn.PER_RUN + 2 and b["full"] == a["full"]
+    calls.clear(); cn.build(NOW + timedelta(hours=13), b)
+    assert len(calls) == len(cn.FEEDS) + len(cn.COINS)
+    def down(url, **k): raise OSError("429")
+    monkeypatch.undo(); monkeypatch.setattr(cn.requests, "get", down)
+    assert cn.build(NOW, {})["full"] is None   # Google лёг — повторим полный обход в следующий час
 
 
 def test_backup_outlets_only_fill_gaps():

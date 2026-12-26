@@ -21,7 +21,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote_plus, unquote_plus
+from urllib.parse import quote_plus
 
 import feedparser
 import requests
@@ -71,12 +71,12 @@ COINS: list[tuple] = [
     ("RENDER", "Render", "Render", [r"render network"]),
     ("ONDO", "Ondo", "Ondo", [r"ondo finance", r"ondo"]),
     ("ENA", "Ethena", "Ethena", [r"ethena"]),
-    ("JUP", "Jupiter", "Jupiter", [r"jupiter exchange", r"jupiter(?= dex| aggregator| perps)"]),
-    ("PEPE", "Pepe", "PEPE", [r"pepe(?= coin| memecoin| token| price)"]),
+    ("JUP", "Jupiter", "Jupiter Solana", [r"jupiter exchange", r"jupiter(?= dex| aggregator| perps)"]),
+    ("PEPE", "Pepe", "PEPE coin", [r"pepe(?= coin| memecoin| token| price)"]),
     ("SHIB", "Shiba Inu", "Shiba Inu", [r"shiba inu"]),
-    ("TRUMP", "Official Trump", "TRUMP", [r"trump(?:'s)? (?:meme ?coin|coin|token)"]),
+    ("TRUMP", "Official Trump", "Trump memecoin", [r"trump(?:'s)? (?:meme ?coin|coin|token)"]),
     ("WLD", "Worldcoin", "Worldcoin", [r"worldcoin", r"world network"]),
-    ("ASTER", "Aster", "Aster", [r"aster(?= dex| token| exchange)"]),
+    ("ASTER", "Aster", "Aster DEX", [r"aster(?= dex| token| exchange)"]),
 ]
 # тикеры, которые в заголовке заглавными буквами почти всегда означают что-то другое
 STRICT = {"NEAR", "LINK", "OP", "DOT", "HYPE", "TON", "TRUMP", "RENDER", "ICP", "UNI", "ATOM", "APT", "ARB", "PEPE"}
@@ -124,9 +124,10 @@ def tag(title: str, assets: str = "", handle: str = "", crypto: bool = False) ->
 
 # ------------------------------------------------------------------ сбор
 OUTLETS = {"coindesk": "CoinDesk", "the block": "The Block", "cointelegraph": "Cointelegraph", "decrypt": "Decrypt",
-           "blockworks": "Blockworks", "dl news": "DL News", "crypto.news": "crypto.news", "u.today": "U.Today"}
+           "blockworks": "Blockworks", "dl news": "DL News", "crypto.news": "crypto.news", "u.today": "U.Today",
+           "cryptoslate": "CryptoSlate", "beincrypto": "BeInCrypto", "the defiant": "The Defiant", "crypto briefing": "Crypto Briefing"}
 # Запасные издания: пишут обо всех монетах, но много шума. Берём их, только если основные о монете почти молчат
-BACKUP = {"crypto.news", "U.Today"}
+BACKUP = {"crypto.news", "U.Today", "CryptoSlate", "BeInCrypto", "The Defiant", "Crypto Briefing"}
 FEEDS = [
     ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
     ("The Block", "https://www.theblock.co/rss.xml"),
@@ -135,10 +136,11 @@ FEEDS = [
     ("Blockworks", "https://blockworks.co/feed"),
     ("crypto.news", "https://crypto.news/feed/"),
     ("U.Today", "https://u.today/rss"),
+    ("CryptoSlate", "https://cryptoslate.com/feed/"),
+    ("BeInCrypto", "https://beincrypto.com/feed/"),
 ]
-SITES = " OR ".join("site:" + s for s in ("coindesk.com", "theblock.co", "cointelegraph.com", "decrypt.co",
-                                          "blockworks.co", "dlnews.com"))
-SITES_ALL = SITES + " OR site:crypto.news OR site:u.today"
+FULL_EVERY_H = 12     # раз в столько часов спрашиваем Google News про все монеты,
+PER_RUN = 12          # а между этим — про столько за запуск, по кругу
 NOISE = re.compile(
     r"price predict\w*|price analys\w*|price forecast|could (?:hit|reach|surge|soar|rally|explode)|will .{0,40}(?:hit|reach) \$|"
     r"\bbest\b.{0,40}\b(?:buy|coins?|crypto|presale|wallets?|exchanges?|casinos?)|presale|sponsored|press release|"
@@ -154,21 +156,28 @@ NOISE_BACKUP = re.compile(r"\bburn\w*|(?:death|golden|mini-?death) cross|\bodds\
 RUBRIC = re.compile(r"^(?:morning minute|exclusive|breaking|update|the daily)\s*:\s*", re.I)
 
 
+LAST_ERRORS: list[str] = []
+
+
 def log(msg: str) -> None:
     print(f"[coins] {msg}", file=sys.stderr)
 
 
-def _feeds() -> list[tuple[str, str]]:
-    out = list(FEEDS)
-    # BTC и ETH — отдельно и за 2 дня: их новостей так много, что в общем запросе они вытесняют остальные монеты
-    q = [c[2] for c in COINS]
-    groups = [(q[:1], "2d"), (q[1:2], "2d")] + [(q[i:i + 3], "7d") for i in range(2, len(q), 3)]
-    for names, when in groups:
-        sites = SITES if when == "2d" else SITES_ALL
-        any_of = " OR ".join(f'"{x}"' for x in names)
-        out.append(("", "https://news.google.com/rss/search?q="
-                    + quote_plus(f'({any_of}) ({sites}) -"risk rating" -converter when:{when}') + "&hl=en-US&gl=US&ceid=US:en"))
-    return out
+def _gnews(name: str, days: int) -> str:
+    """Один простой запрос на монету. Сложный (несколько монет, список сайтов, исключения) Google принимает, но
+    срок when: в нём не соблюдает и отдаёт старые статьи. Издания проверяем сами — в _parse."""
+    exact = name in {"NEAR Protocol", "Bitcoin Cash", "Internet Computer", "Shiba Inu"}   # остальные пары слов — не имя, а подсказка
+    q = (f'"{name}"' if exact else name) + f" crypto when:{days}d"
+    return "https://news.google.com/rss/search?q=" + quote_plus(q) + "&hl=en-US&gl=US&ceid=US:en"
+
+
+def _feeds(now: datetime | None = None, full: bool = True) -> list[tuple[str, str]]:
+    names = [c[2] for c in COINS]
+    rest = names[2:]
+    if not full and now is not None:
+        k = int(now.timestamp() // 3600) * PER_RUN % len(rest)
+        rest = (rest + rest)[k:k + PER_RUN]
+    return list(FEEDS) + [("", _gnews(n, 2)) for n in names[:2]] + [("", _gnews(n, 7)) for n in rest]
 
 
 def _parse(outlet: str, content: bytes) -> list[dict]:
@@ -203,13 +212,11 @@ def _fetch(src: tuple[str, str]) -> list[dict]:
     try:
         r = requests.get(url, headers={"User-Agent": UA}, timeout=TIMEOUT)
         r.raise_for_status()
-        got = _parse(outlet, r.content)
-        if not got:
-            what = outlet or "Google News " + unquote_plus(url).split("q=(")[1].split(") (")[0]
-            log(f"{what}: подходящих новостей нет")
-        return got
+        return _parse(outlet, r.content)
     except Exception as e:  # noqa: BLE001
-        log(f"{outlet or 'Google News'}: {type(e).__name__} {str(e)[:100]}")
+        LAST_ERRORS.append(outlet or "Google News")
+        if outlet:
+            log(f"{outlet}: {type(e).__name__} {str(e)[:100]}")
         return []
 
 
@@ -308,15 +315,28 @@ def translate(items: list[dict], llm_json=None, fallback_ru=None) -> None:
 
 # ------------------------------------------------------------------ сборка
 def build(now: datetime, prev: dict, llm_json=None, fallback_ru=None) -> dict:
+    try:
+        full = now - datetime.fromisoformat(prev.get("full") or "") >= timedelta(hours=FULL_EVERY_H)
+    except ValueError:
+        full = True   # первый запуск с этими правилами
+    LAST_ERRORS.clear()
+    feeds = _feeds(now, full)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        fresh = [i for part in pool.map(_fetch, _feeds()) for i in part]
+        parts = list(pool.map(_fetch, feeds))
+    fresh = [i for part in parts for i in part]
+    uniq = {_key(i["title_en"]): i for i in fresh}
+    ages = [now - datetime.fromisoformat(i["ts"]) for i in uniq.values()]
+    log(f"запросов {len(feeds)}, из них с ошибкой {len(LAST_ERRORS)} (Google News — {LAST_ERRORS.count('Google News')}); "
+        f"разных заголовков {len(uniq)}, старше недели {sum(a > timedelta(hours=TTL_RARE_H) for a in ages)}")
     items = merge(prev.get("items") or [], fresh, now)
     translate(items, llm_json, fallback_ru)
     n = {t: sum(t in i["coins"] for i in items) for t, *_ in COINS}
     log(f"собрано {len(fresh)}, в ленте {len(items)}, монет с новостями {sum(1 for v in n.values() if v)}")
     log("по монетам: " + ", ".join(f"{t} {v}" for t, v in sorted(n.items(), key=lambda x: -x[1]) if v)
         + " · пусто: " + " ".join(t for t, v in n.items() if not v))
-    return {"updated": now.isoformat() if fresh else prev.get("updated"),
+    # полный обход засчитываем, только если Google ответил хотя бы на половину запросов
+    done = full and LAST_ERRORS.count("Google News") * 2 < len(COINS)
+    return {"updated": now.isoformat() if fresh else prev.get("updated"), "full": now.isoformat() if done else prev.get("full"),
             "coins": [{"t": t, "n": n} for t, n, *_ in COINS], "items": items}
 
 
