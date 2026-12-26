@@ -854,6 +854,26 @@ def social_sections(now: datetime, general_items: list[dict] | None = None) -> d
         return {k: d[k] for k in ("cryptox", "dex") if k in d}
 
 
+def coin_news(now: datetime) -> dict:
+    """Новости по монетам для ленты «Мои» (src: coinnews.py). Ошибка не должна ломать дайджест."""
+    prev = {}
+    for url in dict.fromkeys(u.rstrip("/") for u in (os.getenv("WEBAPP_URL"), os.getenv("WEBAPP_URL_OLD")) if u):
+        try:
+            r = requests.get(url + "/data/coins.json", headers={"User-Agent": UA}, timeout=HTTP_TIMEOUT,
+                             params={"t": int(time.time())})
+            r.raise_for_status()
+            prev = r.json()
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"[coins] прошлой ленты нет на {url}: {type(e).__name__}", file=sys.stderr)
+    try:
+        import coinnews
+        return coinnews.build(now, prev, llm_json if llm_config() else None, translate)
+    except Exception as e:  # noqa: BLE001
+        print(f"[coins] {type(e).__name__}: {e}", file=sys.stderr)
+        return prev
+
+
 def calendar_with_results(now: datetime) -> list[dict]:
     """Календарь недели + итоги прошедших событий (факт, тон, реакция рынка за час)."""
     import event_results as er
@@ -911,6 +931,8 @@ def export_site(out_dir: str, now: datetime, payload: dict) -> None:
                    "supabaseKey": os.getenv("SUPABASE_ANON_KEY", ""), "tgBotId": os.getenv("TG_BOT_ID", ""),
                "premium": "paid" if (os.getenv("PREMIUM_MODE") or "").strip().lower() == "paid" else "open",
                    "appUrl": (os.getenv("WEBAPP_URL") or "").strip(),
+                   # имя бота — для ссылки в карточке новости (t.me/<бот>?startapp=share_news)
+                   "tgBot": bot_username() if os.getenv("TELEGRAM_BOT_TOKEN") else "",
                    # Яндекс Метрика — номер счётчика публичный (виден в коде любого сайта со счётчиком)
                    "ym": re.sub(r"\D", "", os.getenv("YM_COUNTER_ID") or "")}
             html = html.replace("<!--APP_CONFIG-->", f"<script>window.APP_CONFIG={json.dumps(cfg)}</script>")
@@ -922,6 +944,15 @@ def export_site(out_dir: str, now: datetime, payload: dict) -> None:
                 f.write(html)
     os.makedirs(os.path.join(out_dir, "data"), exist_ok=True)
     data = {"updated": now.isoformat(), **payload}
+    try:
+        import coinnews
+        coinnews.tag_payload(data)
+    except Exception as e:  # noqa: BLE001
+        print(f"[coins] разметка: {type(e).__name__}: {e}", file=sys.stderr)
+    coins = coin_news(now)
+    if coins.get("coins"):
+        with open(os.path.join(out_dir, "data", "coins.json"), "w", encoding="utf-8") as f:
+            json.dump(coins, f, ensure_ascii=False)
     with open(os.path.join(out_dir, "data", "app.json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, default=str)
     # копия сигналов McQ Signals — запасной источник для вкладки «Сигналы»

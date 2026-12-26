@@ -1785,5 +1785,16 @@
     if (tg) { try { tg.BackButton.offClick(onBack); tg.BackButton.hide(); } catch (e) { /* noop */ } }
   }
 
-  window.Journal = { open, close, _test: { buildPositions, stats, insights, demoTrades, EX, S } };
+  // монеты из сделок за 90 дней — для «Мои монеты» в новостях: сначала открытые позиции, затем самые частые
+  async function symbols() {
+    const tr = S.trades.length ? S.trades : (await kvGet("trades")) || [], edge = Date.now() - 90 * DAY, m = new Map();
+    tr.forEach((t) => {
+      if (!t.open && (t.closeT || 0) < edge) return;
+      const k = String(t.sym || "").toUpperCase().replace(/^(1000000|1000|K(?=(?:PEPE|SHIB|BONK|FLOKI)$))/, "");
+      m.set(k, (m.get(k) || 0) + (t.open ? 1000 : 1));
+    });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  }
+
+  window.Journal = { open, close, symbols, _test: { buildPositions, stats, insights, demoTrades, EX, S } };
 })();

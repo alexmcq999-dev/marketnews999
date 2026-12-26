@@ -955,3 +955,45 @@ html.wl-on, html.wl-on body { overflow: hidden; }
 .wn-card li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
 .wn-card .wn-note { font-size: 12.5px; color: var(--text-m); }
 .wn-ok { width: 100%; height: 46px; margin-top: 6px; border: 0; border-radius: 12px; background: var(--text); color: #090B0F; font: 600 15px var(--font); cursor: pointer; }
+
+/* ---------------------------------------------------------------- «Мои монеты» и карточка новости */
+.links .share-b { display: inline-flex; align-items: center; gap: 5px; color: var(--text-m); margin-left: auto; }
+.links .share-b svg, .cn-sh svg { width: 15px; height: 15px; }
+.cn-setup { border-radius: var(--r-xl); padding: 22px; }
+.cn-setup h3 { margin: 0 0 6px; font: 600 18px/1.35 var(--font); letter-spacing: -.015em; }
+.cn-setup p { margin: 0 0 16px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 60ch; }
+.cn-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.cn-act .promo-btn { min-height: 44px; padding: 0 16px; }
+.cn-act .promo-btn.alt { background: var(--surface-2); color: var(--text); }
+.cn-list { border-top: 1px solid var(--hair); }
+.cn-item { display: flex; align-items: stretch; border-bottom: 1px solid var(--hair-2); }
+.cn-open { flex: 1; min-width: 0; border: 0; background: none; padding: 13px 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.cn-meta { font-size: 12px; color: var(--text-m); }
+.cn-meta b { color: var(--gold); font-weight: 600; margin-right: 4px; }
+.cn-new { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text); margin-right: 6px; vertical-align: 1px; }
+.cn-title { font-size: 15px; line-height: 1.42; overflow-wrap: anywhere; }
+.cn-sh { flex: none; width: 44px; margin-right: -12px; border: 0; background: none; color: var(--text-m); cursor: pointer; display: grid; place-items: center; }
+.cn-more { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 10px; background: var(--surface-3); color: var(--text-2); font: 500 13.5px var(--font); cursor: pointer; }
+.cn-open:focus-visible, .cn-sh:focus-visible, .cn-more:focus-visible, .cn-c:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+@media (hover: hover) { .cn-sh:hover, .links .share-b:hover { color: var(--text); } .cn-c:hover { background: var(--surface-2); } }
+.cn-sheet { z-index: 130; }
+.cn-sheet .cn-card { display: flex; flex-direction: column; max-height: min(88vh, 760px); background: var(--surface); }
+.cn-sub { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--text-m); }
+.cn-jr { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; border-radius: 12px; padding: 11px 14px; margin-bottom: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.cn-jr[hidden] { display: none; }
+.cn-jr small { color: var(--text-m); font-size: 12.5px; }
+.cn-in, .cn-jr, .cn-sheet .inst-btn { flex: none; }
+.cn-in { box-sizing: border-box; width: 100%; height: 44px; border: 0; border-radius: 12px; padding: 0 14px; background: var(--surface-2); color: var(--text); font: 500 16px var(--font); outline: 0; }
+.cn-in:focus { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.cn-in::placeholder { color: var(--text-m); }
+.cn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px -4px; padding: 4px; overflow-y: auto; min-height: 120px; }
+.cn-c { min-height: 54px; border: 0; border-radius: 12px; padding: 8px 10px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.cn-c b { display: block; font-size: 14px; font-weight: 600; }
+.cn-c small { display: block; font-size: 11.5px; color: var(--text-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cn-c.on { background: var(--text); color: #090B0F; } .cn-c.on small { color: #4A4C52; }
+.cn-c.add b { color: var(--gold); }
+.cn-none { grid-column: 1 / -1; color: var(--text-m); font-size: 14px; }
+.cn-img { display: block; max-width: 100%; max-height: 52vh; margin: 0 auto 14px; border-radius: 12px; box-shadow: 0 0 0 1px var(--hair); object-fit: contain; min-height: 0; }
+.cn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cn-row .inst-btn { font-size: 13.5px; padding: 12px 6px; }
+.news-seg { max-width: 460px !important; }

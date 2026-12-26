@@ -389,10 +389,11 @@
   const ICON_WATCH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
 
   // ---------------------------------------------------------------- новости: три ленты
-  const NEWS_VIEWS = [["news", "Новости"], ["x", "Крипто X"], ["dex", "Perp DEX"]];
+  const MC = window.MyCoins;
+  const NEWS_VIEWS = [["my", "Мои"], ["news", "Новости"], ["x", "Крипто X"], ["dex", "Perp DEX"]];
   function newsSwitch() {
     const idx = Math.max(0, NEWS_VIEWS.findIndex(([k]) => k === state.newsView));
-    return `<div class="segmented glass news-seg" id="news-view" style="--n:3;--i:${idx}"><span class="thumb-glass" aria-hidden="true"></span>${
+    return `<div class="segmented glass news-seg" id="news-view" style="--n:4;--i:${idx}"><span class="thumb-glass" aria-hidden="true"></span>${
       NEWS_VIEWS.map(([k, l]) => `<button class="${k === state.newsView ? "active" : ""}" data-v="${k}" role="radio" aria-checked="${k === state.newsView}">${_t(l)}</button>`).join("")}</div>`;
   }
   function bindNewsSwitch(box) {
@@ -400,7 +401,109 @@
       state.newsView = b.dataset.v; haptic(); renderNews(); window.scrollTo({ top: 0, behavior: "smooth" });
     }));
   }
+  // одна новость дайджеста: тексты на языке приложения
+  function newsText(n) {
+    const ru = I18.lang === "ru";
+    // перевод разбора от бота: выбранный язык → английский; без перевода — только заголовок и источники
+    const tr = ru ? null : ((n.i18n || {})[I18.lang] || (n.i18n || {}).en || null);
+    const pick = (k) => (ru ? n[k] : tr ? tr[k] : "") || "";
+    return { title: ru ? n.title : (tr && tr.title) || n.title_en || n.title, assets: ru ? n.assets : (tr && tr.assets) || locList(n.assets),
+      why: pick("why"), summary: pick("summary"), watch: pick("watch") };
+  }
+  const ICON_SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4M6 11H5v9h14v-9h-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const shareCards = new Map();   // ключ → данные карточки для кнопки «Поделиться»
+  function shareKey(card) { const k = String(shareCards.size + 1); shareCards.set(k, card); return k; }
+  function newsCard(n) {
+    const ru = I18.lang === "ru", nb = state.mode === "simple";
+    const { title, assets, why, summary, watch } = newsText(n);
+    const whyBox = why ? `<div class="insight impact ${nb ? "nb-why" : ""}"><b>${ICON_IMPACT}${nb ? _t("Что это значит для рынка") : _t("Влияние на рынки")}</b>${esc(why)}</div>` : "";
+    const theme = _t((n.themes || [])[0] || "Рынки");
+    const sk = shareKey({ title, why, coins: n.coins, theme, bias: n.bias, biasText: BIAS[n.bias] || "", sources: (n.links || []).map((l) => l.outlet).slice(0, 3).join(", "), ts: n.ts });
+    return `<article class="news-card glass">
+        <div class="news-head">
+          <span class="theme-pill">${esc(n.emoji)} ${esc(theme)}</span>
+          <span class="news-time">${fmtTime(n.ts, !isToday(n.ts))}</span>
+        </div>
+        <h3>${esc(title)}</h3>
+        ${ru && n.title_en && n.title_en !== n.title ? `<div class="en pro-only">${esc(n.title_en)}</div>` : ""}
+        ${nb ? whyBox : ""}
+        ${summary ? `<p ${nb ? 'style="margin-top:12px"' : ""}>${esc(summary)}</p>` : ""}
+        ${nb ? "" : whyBox}
+        ${watch ? `<div class="insight watch"><b>${ICON_WATCH}${_t("Следить")}</b>${esc(watch)}</div>` : ""}
+        ${(n.bias && BIAS[n.bias]) || assets ? `<div class="meta">
+          ${n.bias && BIAS[n.bias] ? `<span class="bias ${n.bias}">${BIAS[n.bias]}</span>` : ""}
+          ${assets ? `<span class="tag">${esc(assets)}</span>` : ""}
+        </div>` : ""}
+        <div class="trust pro-only">${esc(loc(n.trust))}</div>
+        <div class="links">${(n.links || []).map((l) => `<button data-url="${esc(l.url)}">${esc(l.outlet)} ↗</button>`).join("")}<button class="share-b" data-share="${sk}">${ICON_SHARE}${_t("Поделиться")}</button></div>
+      </article>`;
+  }
+  function bindCards(box) {
+    box.querySelectorAll(".links button[data-url]").forEach((b) => b.addEventListener("click", () => openLink(b.dataset.url)));
+    box.querySelectorAll("[data-share]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); haptic(); const c = shareCards.get(b.dataset.share); if (c && MC) MC.share(c); }));
+  }
+
+  // ---------------------------------------------------------------- лента «Мои»
+  state.coin = "all"; state.coinMore = false;
+  async function setupCard(box) {
+    box.innerHTML = newsSwitch() + `<div class="cn-setup glass"><h3>${_t("Новости по твоим монетам")}</h3>
+      <p>${_t("Выбери монеты, которыми торгуешь, — соберём новости и посты из X только по ним.")}</p>
+      <div class="cn-act"><button class="promo-btn" data-m="pick">${_t("Выбрать монеты")}</button></div></div>`;
+    bindNewsSwitch(box);
+    box.querySelector('[data-m="pick"]').addEventListener("click", () => { haptic(); MC.pick(); });
+    const j = (await MC.fromJournal()).slice(0, 12), act = box.querySelector(".cn-act");
+    if (!j.length || !act || !act.isConnected) return;
+    act.insertAdjacentHTML("afterbegin", `<button class="promo-btn" data-m="jr">${_t("Взять из журнала")}: ${esc(j.slice(0, 4).join(", "))}${j.length > 4 ? "…" : ""}</button>`);
+    act.querySelector('[data-m="pick"]').classList.add("alt");
+    act.querySelector('[data-m="jr"]').addEventListener("click", () => { haptic(); MC.set(j, "journal"); });
+  }
+  function renderMine() {
+    const box = $("#tab-news"), mine = MC.get();
+    if (!mine.length) return setupCard(box);
+    if (state.coin !== "all" && !mine.includes(state.coin)) state.coin = "all";
+    const sel = state.coin === "all" ? mine : [state.coin], d = state.data || {};
+    const news = (d.news || []).slice().sort((a, b) => new Date(b.ts) - new Date(a.ts));
+    const mineNews = news.filter((n) => MC.has(n, sel, `${n.title_en} ${n.assets}`));
+    const posts = [...((d.cryptox || {}).posts || []), ...((d.dex || {}).posts || [])].filter((p) => MC.has(p, sel, `${p.text} ${p.assets}`))
+      .sort((a, b) => new Date(b.ts) - new Date(a.ts)).slice(0, 6);
+    const heads = MC.headlines(sel), LIM = 8, shown = state.coinMore ? heads : heads.slice(0, LIM);
+    const rest = news.filter((n) => !mineNews.includes(n)).slice(0, 4);
+    const seen = state.coinSeen || (state.coinSeen = MC.seenAt() || 1);
+    let h = newsSwitch() + `<div class="chips"><button class="chip glass ${state.coin === "all" ? "active" : ""}" data-coin="all">${_t("Все")}</button>${
+      mine.map((c) => `<button class="chip glass ${c === state.coin ? "active" : ""}" data-coin="${esc(c)}">${esc(c)}</button>`).join("")}<button class="chip glass chip-add" data-coin="edit">${_t("Изменить")}</button></div>`;
+    if (heads.length) {
+      h += `<div class="cn-list">${shown.map((i) => {
+        const title = MC.headline(i), t = new Date(i.ts).getTime();
+        const sk = shareKey({ title, coins: i.coins, sources: i.outlet, ts: i.ts });
+        return `<div class="cn-item"><button class="cn-open" data-url="${esc(i.link)}"><span class="cn-meta">${t > seen && seen > 1 ? `<i class="cn-new" title="${_t("Новое")}"></i>` : ""}<b>${esc(i.coins.filter((c) => sel.includes(c)).concat(i.coins.filter((c) => !sel.includes(c))).slice(0, 3).join(" · "))}</b> ${esc(i.outlet)} · ${ago(i.ts)}</span><span class="cn-title">${esc(title)}</span></button>
+          <button class="cn-sh" data-share="${sk}" aria-label="${_t("Поделиться")}">${ICON_SHARE}</button></div>`; }).join("")}</div>`;
+      if (heads.length > shown.length) h += `<button class="cn-more" data-m="more">${_t("Показать ещё")} · ${heads.length - shown.length}</button>`;
+    }
+    if (mineNews.length) h += `<div class="section-title">${_t("С разбором")}</div>` + mineNews.map(newsCard).join("");
+    if (posts.length) h += `<div class="section-title">${_t("В X")}</div>` + posts.map(postCard).join("");
+    if (!heads.length && !mineNews.length && !posts.length)
+      h += `<div class="glass card empty">${_t("По этим монетам значимых новостей пока нет. Лента обновляется каждый час.")}</div>`;
+    if (rest.length) h += `<div class="section-title">${_t("Двигает весь рынок")}</div><div class="cn-list">${rest.map((n) => {
+      const x = newsText(n);
+      return `<div class="cn-item"><button class="cn-open" data-m="news"><span class="cn-meta">${esc(_t((n.themes || [])[0] || "Рынки"))} · ${ago(n.ts)}</span><span class="cn-title">${esc(x.title)}</span></button></div>`; }).join("")}</div>`;
+    h += `<p class="hint">${_t("Заголовки профильных изданий, обновляются каждый час. Не финансовый совет.")}</p>`;
+    box.innerHTML = h;
+    bindNewsSwitch(box); bindPosts(box); bindCards(box);
+    box.querySelectorAll(".cn-open[data-url]").forEach((b) => b.addEventListener("click", () => openLink(b.dataset.url)));
+    box.querySelectorAll('[data-m="news"]').forEach((b) => b.addEventListener("click", () => { state.newsView = "news"; state.newsFilter = _t("Все"); haptic(); renderNews(); window.scrollTo({ top: 0 }); }));
+    const more = box.querySelector('[data-m="more"]');
+    if (more) more.addEventListener("click", () => { state.coinMore = true; renderMine(); });
+    box.querySelectorAll("[data-coin]").forEach((c) => c.addEventListener("click", () => {
+      haptic();
+      if (c.dataset.coin === "edit") return MC.pick();
+      state.coin = c.dataset.coin; state.coinMore = false; renderMine();
+    }));
+    if (state.tab === "news") MC.markSeen();
+  }
+
   function renderNews() {
+    shareCards.clear();
+    if (state.newsView === "my" && MC) return renderMine();
     if (state.newsView === "x") return renderXFeed();
     if (state.newsView === "dex") return renderDex();
     const news = state.data.news || [];
@@ -415,39 +518,10 @@
     let h = newsSwitch() + `<div class="chips">${themes.map((t) => `<button class="chip glass ${t === state.newsFilter ? "active" : ""}" data-f="${esc(t)}">${esc(_t(t))}</button>`).join("")}</div>`;
     if (state.data.news_updated) h += `<div class="issue">${_t("Выпуск")} ${fmtTime(state.data.news_updated, true)} ${_t("МСК ·")} ${news.length} ${news.length < 5 ? _t("события") : _t("событий")}</div>`;
 
-    const ru = I18.lang === "ru";
-    const nb = state.mode === "simple";
-    const list = news.filter((n) => state.newsFilter === _t("Все") || (n.themes || []).includes(state.newsFilter));
-    for (const n of list) {
-      // перевод разбора от бота: выбранный язык → английский; без перевода — только заголовок и источники
-      const tr = ru ? null : ((n.i18n || {})[I18.lang] || (n.i18n || {}).en || null);
-      const pick = (k) => (ru ? n[k] : tr ? tr[k] : "") || "";
-      const title = ru ? n.title : (tr && tr.title) || n.title_en || n.title;
-      const assets = ru ? n.assets : (tr && tr.assets) || locList(n.assets);
-      const why = pick("why"), summary = pick("summary"), watch = pick("watch");
-      const whyBox = why ? `<div class="insight impact ${nb ? "nb-why" : ""}"><b>${ICON_IMPACT}${nb ? _t("Что это значит для рынка") : _t("Влияние на рынки")}</b>${esc(why)}</div>` : "";
-      h += `<article class="news-card glass">
-        <div class="news-head">
-          <span class="theme-pill">${esc(n.emoji)} ${esc(_t((n.themes || [])[0] || "Рынки"))}</span>
-          <span class="news-time">${fmtTime(n.ts, !isToday(n.ts))}</span>
-        </div>
-        <h3>${esc(title)}</h3>
-        ${ru && n.title_en && n.title_en !== n.title ? `<div class="en pro-only">${esc(n.title_en)}</div>` : ""}
-        ${nb ? whyBox : ""}
-        ${summary ? `<p ${nb ? 'style="margin-top:12px"' : ""}>${esc(summary)}</p>` : ""}
-        ${nb ? "" : whyBox}
-        ${watch ? `<div class="insight watch"><b>${ICON_WATCH}${_t("Следить")}</b>${esc(watch)}</div>` : ""}
-        ${(n.bias && BIAS[n.bias]) || assets ? `<div class="meta">
-          ${n.bias && BIAS[n.bias] ? `<span class="bias ${n.bias}">${BIAS[n.bias]}</span>` : ""}
-          ${assets ? `<span class="tag">${esc(assets)}</span>` : ""}
-        </div>` : ""}
-        <div class="trust pro-only">${esc(loc(n.trust))}</div>
-        <div class="links">${(n.links || []).map((l) => `<button data-url="${esc(l.url)}">${esc(l.outlet)} ↗</button>`).join("")}</div>
-      </article>`;
-    }
+    h += news.filter((n) => state.newsFilter === _t("Все") || (n.themes || []).includes(state.newsFilter)).map(newsCard).join("");
     box.innerHTML = h;
     box.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { state.newsFilter = c.dataset.f; haptic(); renderNews(); }));
-    box.querySelectorAll(".links button").forEach((b) => b.addEventListener("click", () => openLink(b.dataset.url)));
+    bindCards(box);
     bindNewsSwitch(box);
   }
 
@@ -822,6 +896,7 @@
     window.scrollTo(0, 0);
     if (window.CandelAnalytics) window.CandelAnalytics.hit(`#${name}`, name);
     if (name === "charts") { renderChartControls(); renderChart(); }
+    if (name === "news" && state.newsView === "my" && MC && MC.get().length) MC.markSeen();
     haptic();
   }
 
@@ -1102,6 +1177,16 @@
   });
   window.McQ = { sig: () => null, mode: () => state.mode, setMode: (m) => setMode(m), data: () => state.data, toast: (m) => toast(esc(m)) };
   window.addEventListener("hashchange", routeHash);
+
+  // «Мои монеты»: если список уже выбран — раздел новостей открывается с него
+  if (MC) {
+    if (MC.get().length) state.newsView = "my";
+    MC.onChange(() => { if (state.newsView === "my" && state.data) renderNews(); });
+    MC.load();
+    setInterval(MC.load, 15 * 60 * 1000);
+  }
+  // пришли по карточке новости, которой поделились в Telegram
+  if (inTG && String((tg.initDataUnsafe || {}).start_param || "").startsWith("share_")) switchTab("news");
 
   mountDominance();
   initPush();
