@@ -17,7 +17,8 @@
     { el: "#mode", before: () => tab("overview"), title: "Новичок или Продвинутый", text: "Переключай, сколько данных показывать. «Новичок» — только главное и подсказки, «Продвинутый» — RSI, ликвидации, толпа на фьючерсах и статистика." },
     { el: '.nav-btn[data-tab="overview"]', before: () => tab("overview"), title: "Обзор", text: "Главный экран: биткоин, настроение рынка, доминация BTC и торговые сессии мира в реальном времени." },
     { el: '.nav-btn[data-open="journal"], .nav-tool[data-open="jr-open"]', before: () => tab("overview"), title: "Торговый журнал", text: "Подключи свою биржу read-only ключом — журнал сам соберёт сделки, покажет ошибки и календарь результатов. Ключи остаются на телефоне." },
-    { el: '.nav-btn[data-tab="news"]', before: () => tab("news"), title: "Новости", text: "Главные события для крипты и рынков с пересказом и влиянием на цену. Обновляются дважды в день." },
+    { el: '.nav-btn[data-tab="news"]', before: () => tab("news"), title: "Новости", text: "Главные события с пересказом и влиянием на рынок. Под новостью видно, как изменилась цена за первый час, а кнопка «Поделиться» превращает её в картинку." },
+    { el: '#news-view [data-v="my"]', before: () => { tab("news"); const b = document.querySelector('#news-view [data-v="my"]:not(.active)'); if (b) b.click(); }, coins: true, title: "Мои монеты", text: "Отметь монеты, которыми торгуешь или за которыми следишь, — соберём новости только по ним." },
     { el: "#pc-open", before: () => tab("charts"), title: "Pro Chart", text: "Свечи и объёмы сразу с 9 крупнейших бирж, VWAP в каждой свече и ИИ-ассистент, который разбирает график." },
     { el: '.nav-btn[data-tab="calendar"]', before: () => tab("calendar"), title: "Календарь", text: "Важные макро-события недели: ставки, инфляция, отчёты — и как на них реагировал рынок." },
     { el: "#profile-btn", before: () => tab("overview"), title: "Профиль", text: (window.Pro && window.Pro.sales) ? "Подписка CANDEL Pro, торговый журнал и настройки аккаунта — здесь." : "Своё фото, торговый журнал и настройки аккаунта — здесь." },
@@ -25,7 +26,14 @@
     { center: true, icon: "🚀", final: true, title: "Всё готово!", text: (window.Pro && window.Pro.sales) ? "Начни с вкладки «Обзор». А чтобы открыть Pro Chart и ИИ-разборы — попробуй CANDEL Pro." : "Начни с вкладки «Обзор». Pro Chart, торговый журнал и ИИ-разборы — бесплатно." },
   ];
 
-  const S = { i: 0, el: null, steps: [], running: false };
+  const S = { i: 0, el: null, steps: [], running: false, coins: null };
+  const MC = window.MyCoins;
+  // монеты, выбранные на шаге «Мои монеты», сохраняем при любом уходе с него
+  function saveCoins() {
+    if (!S.coins || !MC) return;
+    const v = S.coins; S.coins = null;
+    if (v.join() !== MC.get().join()) MC.set(v, "tour");
+  }
 
   function build() {
     if (S.el) return S.el;
@@ -37,10 +45,11 @@
       const a = e.target.closest("[data-t]");
       if (!a) return;
       const k = a.dataset.t;
+      saveCoins();
       if (k === "next") go(S.i + 1);
       else if (k === "back") go(S.i - 1);
-      else if (k === "skip" || k === "done") finish();
-      else if (k === "pro") { finish(); if (window.Pro && window.Pro.open) window.Pro.open(); }
+      else if (k === "skip" || k === "done") finish(k === "done");
+      else if (k === "pro") { finish(true); if (window.Pro && window.Pro.open) window.Pro.open(); }
     });
     window.addEventListener("resize", () => { if (S.running) place(); });
     S.el = el;
@@ -92,15 +101,17 @@
     card.innerHTML = `${st.icon ? `<div class="tour-ic">${st.icon}</div>` : ""}
       <div class="tour-step">${i + 1} / ${n}</div>
       <b class="tour-h">${esc(_t(st.title))}</b>
-      <p class="tour-p">${esc(_t(st.text))}</p>
+      <p class="tour-p">${esc(_t(st.final && MC && MC.get().length ? "Твоя лента новостей уже собрана. Pro Chart, торговый журнал и ИИ-разборы — бесплатно." : st.text))}</p>
+      ${st.coins ? `<div class="tour-coins"></div>` : ""}
       <div class="tour-dots">${S.steps.map((_, k) => `<i class="${k === i ? "on" : k < i ? "done" : ""}"></i>`).join("")}</div>
       <div class="tour-btns">
         ${st.final ? "" : `<button class="tour-skip" data-t="skip">${esc(_t("Пропустить"))}</button>`}
         ${i > 0 && !st.final ? `<button class="tour-back" data-t="back" aria-label="${esc(_t("Назад"))}">←</button>` : ""}
         ${st.final
-          ? `${proBtn ? `<button class="tour-pro" data-t="pro">${esc(_t("Попробовать CANDEL Pro"))}</button>` : ""}<button class="tour-next${proBtn ? " alt" : ""}" data-t="done">${esc(_t("Начать"))}</button>`
+          ? `${proBtn ? `<button class="tour-pro" data-t="pro">${esc(_t("Попробовать CANDEL Pro"))}</button>` : ""}<button class="tour-next${proBtn ? " alt" : ""}" data-t="done">${esc(_t(MC && MC.get().length ? "Открыть мои новости" : "Начать"))}</button>`
           : `<button class="tour-next" data-t="next">${esc(i === 0 ? _t("Показать") : _t("Далее"))}</button>`}
       </div>`;
+    if (st.coins && MC) MC.chips(card.querySelector(".tour-coins"), MC.get(), (list) => { S.coins = list; });
     place();
     try { const tg = window.Telegram && window.Telegram.WebApp; tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); } catch (e) { /* noop */ }
   }
@@ -123,13 +134,17 @@
     requestAnimationFrame(() => el.classList.add("show"));
     go(0);
   }
-  function finish() {
+  function finish(done) {
     LS.set(KEY, "1");
     S.running = false;
+    const mine = !!(MC && MC.get().length);
+    if (window.CandelAnalytics) window.CandelAnalytics.goal(done ? "tour_done" : "tour_skip", { step: S.i + 1, coins: mine });
+    if (!mine) { const n = document.querySelector('#news-view [data-v="news"]'); if (n) n.click(); }   // без монет раздел новостей — общая лента
     document.documentElement.classList.remove("tour-open");
     if (!S.el) return;
     S.el.classList.remove("show");
     setTimeout(() => { S.el.hidden = true; }, 250);
+    if (done && mine && window.McQ && window.McQ.openMine) { window.McQ.openMine(); return; }
     const b = document.querySelector('.nav-btn[data-tab="overview"]');
     if (b && !b.classList.contains("active")) b.click();
     window.scrollTo(0, 0);
@@ -138,12 +153,12 @@
   // запуск: когда закрыты прелоадер, выбор режима и экран входа
   function blocked() {
     const busy = (sel) => { const el = document.querySelector(sel); return el && !el.hidden && visible(el); };
-    return busy("#pre") || busy(".pre") || busy("#onb") || busy("#login") || busy(".pc.show") || busy(".jr.show") || busy("#pro.show");
+    return busy("#pre") || busy(".pre") || busy("#onb") || busy("#login") || busy(".pc.show") || busy(".jr.show") || busy("#pro.show") || busy(".wn");
   }
   if (!LS.get(KEY)) {
     let tries = 0, calm = 0;
     const timer = setInterval(() => {
-      if (++tries > 600) return clearInterval(timer);      // 5 минут ожидания
+      if (++tries > 600 || window.__whatsNew) return clearInterval(timer);      // 5 минут ожидания; в визит с «Что нового» тур не нужен
       if (blocked()) { calm = 0; return; }
       if (++calm < 3) return;                              // экран спокоен ~1.5 с
       clearInterval(timer);

@@ -1057,14 +1057,15 @@ def split_message(text: str, limit: int = 4000) -> list[str]:
     return chunks
 
 
-def send(text: str) -> None:
+def send(text: str, photo: str = "") -> None:
     chat_ids = [c.strip() for c in (os.getenv("TELEGRAM_CHAT_ID") or "").split(",") if c.strip()]
     if not chat_ids:
         raise SystemExit("ОШИБКА: секрет TELEGRAM_CHAT_ID не задан (Settings → Secrets and variables → Actions)")
     sent = 0
     for cid in chat_ids:
         try:
-            _send_one(cid, text)
+            if not (photo and _send_photo(cid, text, photo)):
+                _send_one(cid, text)
             sent += 1
         except Exception as e:  # noqa: BLE001
             # один неверный чат (например, канал без бота-админа) не должен ломать рассылку и обновление приложения
@@ -1072,6 +1073,35 @@ def send(text: str) -> None:
                   f"адрес верный, а бот — администратор с правом публикации.", flush=True)
     if not sent:
         raise SystemExit("ОШИБКА: дайджест не отправлен ни в один чат (TELEGRAM_CHAT_ID)")
+
+
+def _send_photo(cid: str, text: str, path: str) -> bool:
+    """Пост с картинкой. False — картинку отправить не удалось (или текст длиннее подписи), тогда уходит обычный текст."""
+    plain = html.unescape(re.sub(r"<[^>]+>", "", text))
+    if len(plain.encode("utf-16-le")) // 2 > 1024 or not os.path.exists(path):
+        print(f"[announce] {cid}: без картинки (подпись {len(plain)} зн.)", file=sys.stderr)
+        return False
+    token = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    markup = channel_markup() if cid.startswith(("@", "-")) else webapp_markup()
+    for m in ([markup, None] if markup else [None]):   # кнопку могут не принять — тогда без неё
+        data = {"chat_id": cid, "caption": text, "parse_mode": "HTML", **({"reply_markup": json.dumps(m)} if m else {})}
+        try:
+            with open(path, "rb") as f:
+                r = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto", data=data, files={"photo": f}, timeout=60)
+            j = r.json()
+        except requests.exceptions.ReadTimeout:
+            # ответ не пришёл, но пост мог уйти: повтор текстом дал бы дубль
+            print(f"[announce] {cid}: Telegram не ответил вовремя, проверь, вышел ли пост", file=sys.stderr)
+            return True
+        except Exception as e:  # noqa: BLE001
+            print(f"[announce] {cid}: {type(e).__name__}", file=sys.stderr)
+            return False
+        if j.get("ok"):
+            return True
+        print(f"[announce] {cid}: {j.get('error_code')} {j.get('description')}", file=sys.stderr)
+        if "button" not in str(j.get("description", "")).lower():
+            break
+    return False
 
 
 def _send_one(cid: str, text: str) -> None:
@@ -1140,7 +1170,8 @@ def announce(done: list, dry: bool = False) -> list:
             print(a.get("telegram", ""))
             continue
         if a.get("telegram"):
-            send(a["telegram"])
+            photo = os.path.join(folder, os.path.basename(a["photo"])) if a.get("photo") else ""
+            send(a["telegram"], photo)
         p = a.get("push") or {}
         if p.get("title"):
             send_push(p["title"], p.get("body") or {}, a.get("path") or "", re.sub(r"[^a-z0-9_]+", "_", aid.lower()))

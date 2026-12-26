@@ -418,7 +418,7 @@
     const rx = n.rx || [];
     if (!rx.length) return "";
     const top = Math.max(0, ...rx.map((x) => x.k || 0));
-    const note = !full ? "" : top >= 2 ? _t("заметно сильнее обычного") : top && top < 1 ? _t("обычное колебание") : "";
+    const note = !full ? "" : rx.some((x) => (x.k || 0) >= 2 && Math.abs(x.value) >= 0.5) ? _t("заметно сильнее обычного") : top && top < 1 ? _t("обычное колебание") : "";
     return `<div class="ce-rx n-rx"><span>${n.rx_full ? _t("За час после новости") : _t("Реакция (идёт час)")}</span>${rx.map(rxChip).join("")}${note ? `<em>${note}</em>` : ""}</div>`;
   }
   const rxText = (n) => (n.rx_full ? (n.rx || []).slice(0, 3).map((x) => ({ t: `${x.asset} ${x.value > 0 ? "+" : x.value < 0 ? "−" : ""}${Math.abs(x.value).toFixed(2)}%`, c: x.k != null && x.k < 1 ? "" : x.value > 0 ? "up" : "down" })) : []);
@@ -1187,7 +1187,8 @@
     const crypto = !["S&P 500", "Nasdaq", "Gold", "Brent", "DXY", "US10Y", "VIX", "BTC.D"].includes(state.asset) && !String(state.asset).includes(":");
     if (window.ProChart) window.ProChart.open({ symbol: crypto ? state.asset : "BTC" });
   });
-  window.McQ = { sig: () => null, mode: () => state.mode, setMode: (m) => setMode(m), data: () => state.data, toast: (m) => toast(esc(m)) };
+  window.McQ = { sig: () => null, mode: () => state.mode, setMode: (m) => setMode(m), data: () => state.data, toast: (m) => toast(esc(m)),
+    openMine: () => { if (MC) { state.newsView = "my"; if (state.data) renderNews(); switchTab("news"); } } };
   window.addEventListener("hashchange", routeHash);
 
   // «Мои монеты»: если список уже выбран — раздел новостей открывается с него

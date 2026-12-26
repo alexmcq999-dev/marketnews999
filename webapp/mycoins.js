@@ -120,6 +120,27 @@
     journal = await fromJournal();
     draw();
   }
+  /* ряд монет для «Что нового» и тура: популярные + уже выбранные + из журнала. cb(list) — сразу и при каждом нажатии */
+  async function chips(box, start, cb) {
+    const chosen = new Set(start || []);
+    const draw = (jr) => {
+      const list = [...new Set([...chosen, ...(jr || []).slice(0, 4), ...POPULAR.map((c) => c[0])])].slice(0, 12);
+      box.innerHTML = list.map((t) => `<button type="button" class="wn-c ${chosen.has(t) ? "on" : ""}" data-coin="${esc(t)}" aria-pressed="${chosen.has(t)}">${esc(t)}</button>`).join("");
+    };
+    draw();
+    box.classList.add("wn-chips");
+    box.onclick = (e) => {
+      const b = e.target.closest("[data-coin]");
+      if (!b) return;
+      const t = b.dataset.coin, on = !chosen.has(t);
+      if (on) chosen.add(t); else chosen.delete(t);
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+      cb([...chosen]);
+    };
+    cb([...chosen]);
+    const jr = await fromJournal();
+    if (jr.length && box.isConnected) draw(jr);
+  }
   async function fromJournal() {
     try { return window.Journal && window.Journal.symbols ? (await window.Journal.symbols()).filter(okTicker) : []; } catch (e) { return []; }
   }
@@ -258,6 +279,6 @@
     };
   }
 
-  window.MyCoins = { get, set, pick, fromJournal, has, headline, headlines, load, share, seenAt, markSeen,
+  window.MyCoins = { get, set, pick, chips, fromJournal, has, headline, headlines, load, share, seenAt, markSeen,
     updated: () => (feed && feed.updated) || null, onChange: (fn) => { onChange = fn; }, _draw: draw };
 })();

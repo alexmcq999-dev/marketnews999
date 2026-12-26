@@ -97,6 +97,7 @@ NOISE = [r"football", r"soccer", r"premier league", r"celebrity", r"recipe", r"o
          r"horoscope", r"quiz", r"podcast", r"obituary", r"dies at", r"fashion", r"netflix series",
          r"approval of application", r"enforcement actions? with", r"termination of enforcement",
          r"app store", r"how to", r"best \w+ to buy", r"deals? of the day", r"opinion", r"newsletter",
+         r"stock price", r"latest news", r"price (?:&|and) news",  # страницы котировок
          r"live:", r"watch:", r"video:", r"found dead",
          # мнения и колонки — это не события
          r"commentary", r"column", r"analysis:", r"breakingviews", r"explainer", r"editorial",

@@ -1000,3 +1000,37 @@ html.wl-on, html.wl-on body { overflow: hidden; }
 .n-rx { margin-top: 10px; }
 .cn-open .n-rx { margin-top: 3px; }
 .n-rx em { font-style: normal; font-size: 11.5px; color: var(--text-m); }
+
+/* ---------------------------------------------------------------- «Что нового»: интерактивные шаги */
+.wn2 .wn-card { padding: 20px 22px; display: flex; flex-direction: column; }
+.wn2 .inst-x { top: 14px; right: 14px; }
+.wn-top { display: flex; align-items: center; gap: 12px; min-height: 28px; margin-right: 44px; }
+.wn-tag { font-size: 12.5px; font-weight: 600; color: var(--gold); }
+.wn-dots { display: inline-flex; gap: 5px; }
+.wn-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); transition: width .2s ease; }
+.wn-dots i.on { width: 18px; background: var(--gold); }
+.wn2 h2 { outline: 0; text-wrap: balance; }
+.wn2 .wn-card p { margin-bottom: 14px; }
+.wn-body { min-height: 236px; }
+.wn-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wn-c { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); color: var(--text); font: 600 13.5px var(--font); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.wn-c.on { background: var(--text); color: #090B0F; box-shadow: none; }
+.wn-live { margin-top: 14px; }
+.wn2 .wn-card .wn-hint { font-size: 13.5px; color: var(--text-m); margin: 0; }
+.wn-news { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; border-top: 1px solid var(--hair-2); font-size: 14px; line-height: 1.4; }
+.wn-news small { font-size: 12px; color: var(--text-m); } .wn-news small b { color: var(--gold); font-weight: 600; }
+.wn-quiz { display: flex; flex-direction: column; gap: 8px; }
+.wn-q { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); color: var(--text); font: 500 14.5px/1.4 var(--font); text-align: left; cursor: pointer; }
+.wn-q:disabled { cursor: default; } .wn-q .rx { flex: none; font-style: normal; background: rgba(255,255,255,.06); }
+.wn-q.hit { box-shadow: inset 0 0 0 1.5px var(--text); } .wn-q.miss { color: var(--text-2); }
+.wn2 .wn-card .wn-ans { font-size: 14px; margin: 0; } .wn-ans b { color: var(--text); }
+.wn-img { display: grid; place-items: center; min-height: 236px; }
+.wn-img img { display: block; width: min(100%, 300px); border-radius: 12px; box-shadow: 0 0 0 1px var(--hair); }
+.wn-nav { display: flex; gap: 8px; margin-top: 18px; }
+.wn-nav .wn-ok { margin: 0; flex: 1; }
+.wn-back { flex: none; width: 46px; height: 46px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); font: 600 16px var(--font); cursor: pointer; }
+.wn2 button:focus-visible, .tour-coins button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .wn-c:not(.on):hover, .wn-q:not(:disabled):hover { background: #1C2026; } }
+@media (max-width: 520px) { .wn2 { place-items: end center; padding: 0; } .wn2 .wn-card { width: 100%; border-radius: 22px 22px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); } }
+.tour-coins { margin-top: 12px; } .tour-coins .wn-c { min-height: 38px; padding: 0 12px; }
+@media (prefers-reduced-motion: reduce) { .wn, .wn-dots i, .wn-c { transition: none; } }

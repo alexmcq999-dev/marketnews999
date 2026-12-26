@@ -148,7 +148,10 @@ NOISE = re.compile(
     r"what is\b|explained$|quiz|horoscope|"
     # служебные страницы изданий, которые Google News отдаёт как новости: рейтинги, конвертеры, котировки, видео
     r"risk rating|\bconverter\b|^\S+ to \S+ \||\bprices?(?:$|, | today| chart| index)|market cap(?:$| \|)|\bvideos?$|"
-    r"^today in crypto|^crypto today", re.I)
+    r"^today in crypto|^crypto today|"
+    # вечные страницы: «What price was Bitcoin on December 25?», «Solana vs Sui», «Uniswap (UNI)»
+    r"\bprice\b.*\b(?:on|in) (?:january|february|march|april|may|june|july|august|september|october|november|december)\b|"
+    r"^[\w. ]{2,30} vs\.? [\w. ]{2,30}(?:$|[:|])|^[\w. ]{2,30} \([A-Z]{2,8}\)(?:$| price| coin)", re.I)
 # у запасных изданий отсекаем и кликбейт: сжигания, «кресты» на графике, шансы и теории
 NOISE_BACKUP = re.compile(r"\bburn\w*|(?:death|golden|mini-?death) cross|\bodds\b|conspiracy|prediction|\bwhales?\b|on alert|legend\b|"
                           r"why is .* (?:up|down) today|price (?:hold|target)|morning crypto report|top weekly|joke|"
