@@ -98,7 +98,8 @@ _RX = [(t, re.compile(_ticker_rx(t)), re.compile(r"(?<!\w)(?:" + "|".join(names)
        for t, _, _, names in COINS]
 # имена, которые в крипто-издании с большой буквы однозначны, а в общей ленте — нет (лавина, космос, Юпитер)
 _CRYPTO_RX = {t: re.compile(rf"(?<!\w){n}(?!\w)") for t, n in
-              {"AVAX": "Avalanche", "SUI": "Sui", "ASTER": "Aster", "ATOM": "Cosmos", "JUP": "Jupiter"}.items()}
+              {"AVAX": r"(?<!Colorado )Avalanche", "SUI": "Sui", "ASTER": "Aster", "ATOM": r"(?<!York )Cosmos",
+               "JUP": r"Jupiter(?=.*\b(?:Solana|DEX|DeFi|token|JUP|swap|lend|perps?|stablecoin)\b)|(?<=Solana DEX )Jupiter"}.items()}
 _BCH = re.compile(r"bitcoin cash", re.I)
 _LIST_RX = {t: re.compile(rf"(?<![\w$]){t}(?!\w)") for t, *_ in COINS}
 
@@ -149,6 +150,8 @@ NOISE = re.compile(
     # служебные страницы изданий, которые Google News отдаёт как новости: рейтинги, конвертеры, котировки, видео
     r"risk rating|\bconverter\b|^\S+ to \S+ \||\bprices?(?:$|, | today| chart| index)|market cap(?:$| \|)|\bvideos?$|"
     r"^today in crypto|^crypto today|"
+    # спорт: страницы рынков предсказаний, где команды — тёзки монет (Jupiter Links, Colorado Avalanche)
+    r"\b(?:golf|nba|nhl|nfl|mlb|mls|ufc|tgl|premier league|champions league|super bowl|football club|playoffs?)\b|"
     # вечные страницы: «What price was Bitcoin on December 25?», «Solana vs Sui», «Uniswap (UNI)»
     r"\bprice\b.*\b(?:on|in) (?:january|february|march|april|may|june|july|august|september|october|november|december)\b|"
     r"^[\w. ]{2,30} vs\.? [\w. ]{2,30}(?:$|[:|])|^[\w. ]{2,30} \([A-Z]{2,8}\)(?:$| price| coin)", re.I)

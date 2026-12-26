@@ -111,6 +111,7 @@ def test_all_sources_down_keeps_previous_feed(monkeypatch):
 @pytest.mark.parametrize("title", [
     "Gauntlet eUSD Core on Ethereum Risk Rating: Grade A+", "CASH (Solana) Risk Rating: Grade A", "Solana Memecoin Prices",
     "Solana Memecoin Prices, Volume & Market Cap", "ZEC to PKR | Zcash to Pakistani Rupee Converter",
+    "TGL: Jupiter Links Golf Club vs. Los Angeles Golf Club", "Colorado Avalanche beat Dallas Stars in overtime", "Avalanche vs. Stars", "New York Cosmos sign striker",
     "What Price Was Bitcoin on December 25?", "Solana vs Sui", "Chainlink vs. XRP Ledger: Which Is Better", "Uniswap (UNI)",
     "Why Ether Beats Hyperliquid in 2027 | CoinDesk Videos", "Today in Crypto: Bitcoin ETFs Rally, Security Risks, Sberbank Trading"])
 def test_service_pages_are_dropped(title):
@@ -122,6 +123,7 @@ def test_service_pages_are_dropped(title):
     ("Bitcoin taps $50K, but Glassnode warns the market bottom may not be in", ["BTC"]),
     ("XRP and SOL dominate altcoin ETF flows in 2026 as ZEC, HYPE emerge as new contenders", ["SOL", "XRP", "HYPE", "ZEC"]),
     ("Bitcoin price falls as SEC sues Ripple vs Coinbase plan stalls", ["BTC", "XRP"]),
+    ("Jupiter launches lending on Solana", ["SOL", "JUP"]), ("Avalanche Foundation funds gaming studio", ["AVAX"]),
     ("Cardano asks ADA voters to update its constitution ahead of a major upgrade", ["ADA"]),
     ("Ondo Finance and Mizuho affiliate to explore tokenization of Japanese ETFs", ["ONDO"]),
     ("Zcash, Bitcoin Surge As Anthropic Highlights Post-Quantum Cryptography Efforts", ["BTC", "ZEC"])])
