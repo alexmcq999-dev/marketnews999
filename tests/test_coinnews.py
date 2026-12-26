@@ -149,3 +149,17 @@ def test_every_coin_is_searched_by_a_name_people_write():
     urls = " ".join(u for o, u in cn._feeds() if not o)
     for c in cn.COINS:
         assert cn.quote_plus(f'"{c[2]}"') in urls and not any(w.isupper() and w == c[0] for w in c[2].split()[1:])
+
+
+def test_backup_outlets_only_fill_gaps():
+    u = {"outlet": "U.Today", "link": "https://u.today/x"}
+    main = [item(f"Solana story {n}", n + 1) for n in range(3)]
+    out = cn.merge([], main + [{**item("Solana to Bring Blockchain Services to Mobile Plans", 0.5), **u},
+                               {**item("Litecoin plan for quantum threats is live", 2), **u},
+                               {**item("Litecoin Burn Rate Explodes", 2), **u}]
+                   + [{**item(f"Shiba Inu payments update {n}", n + 1), **u} for n in range(6)], NOW)
+    got = [i["title_en"] for i in out]
+    assert "Solana to Bring Blockchain Services to Mobile Plans" not in got   # о SOL хватает основных изданий
+    assert "Litecoin plan for quantum threats is live" in got and "Litecoin Burn Rate Explodes" not in got
+    assert sum("SHIB" in i["coins"] for i in out) == cn.RARE_MIN
+    assert [i["ts"] for i in out] == sorted((i["ts"] for i in out), reverse=True)

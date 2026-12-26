@@ -124,16 +124,21 @@ def tag(title: str, assets: str = "", handle: str = "", crypto: bool = False) ->
 
 # ------------------------------------------------------------------ сбор
 OUTLETS = {"coindesk": "CoinDesk", "the block": "The Block", "cointelegraph": "Cointelegraph", "decrypt": "Decrypt",
-           "blockworks": "Blockworks", "dl news": "DL News"}
+           "blockworks": "Blockworks", "dl news": "DL News", "crypto.news": "crypto.news", "u.today": "U.Today"}
+# Запасные издания: пишут обо всех монетах, но много шума. Берём их, только если основные о монете почти молчат
+BACKUP = {"crypto.news", "U.Today"}
 FEEDS = [
     ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
     ("The Block", "https://www.theblock.co/rss.xml"),
     ("Cointelegraph", "https://cointelegraph.com/rss"),
     ("Decrypt", "https://decrypt.co/feed"),
     ("Blockworks", "https://blockworks.co/feed"),
+    ("crypto.news", "https://crypto.news/feed/"),
+    ("U.Today", "https://u.today/rss"),
 ]
 SITES = " OR ".join("site:" + s for s in ("coindesk.com", "theblock.co", "cointelegraph.com", "decrypt.co",
                                           "blockworks.co", "dlnews.com"))
+SITES_ALL = SITES + " OR site:crypto.news OR site:u.today"
 NOISE = re.compile(
     r"price predict\w*|price analys\w*|price forecast|could (?:hit|reach|surge|soar|rally|explode)|will .{0,40}(?:hit|reach) \$|"
     r"\bbest\b.{0,40}\b(?:buy|coins?|crypto|presale|wallets?|exchanges?|casinos?)|presale|sponsored|press release|"
@@ -142,6 +147,10 @@ NOISE = re.compile(
     # служебные страницы изданий, которые Google News отдаёт как новости: рейтинги, конвертеры, котировки, видео
     r"risk rating|\bconverter\b|^\S+ to \S+ \||\bprices?(?:$|, | today| chart| index)|market cap(?:$| \|)|\bvideos?$|"
     r"^today in crypto|^crypto today", re.I)
+# у запасных изданий отсекаем и кликбейт: сжигания, «кресты» на графике, шансы и теории
+NOISE_BACKUP = re.compile(r"\bburn\w*|(?:death|golden|mini-?death) cross|\bodds\b|conspiracy|prediction|\bwhales?\b|on alert|legend\b|"
+                          r"why is .* (?:up|down) today|price (?:hold|target)|morning crypto report|top weekly|joke|"
+                          r"\b\d[\d,.]*% (?:surge|spike)|(?:surges?|spikes?|soars?) \d[\d,.]{3,}%|\?$", re.I)
 RUBRIC = re.compile(r"^(?:morning minute|exclusive|breaking|update|the daily)\s*:\s*", re.I)
 
 
@@ -155,9 +164,10 @@ def _feeds() -> list[tuple[str, str]]:
     q = [c[2] for c in COINS]
     groups = [(q[:1], "2d"), (q[1:2], "2d")] + [(q[i:i + 3], "7d") for i in range(2, len(q), 3)]
     for names, when in groups:
+        sites = SITES if when == "2d" else SITES_ALL
         any_of = " OR ".join(f'"{x}"' for x in names)
         out.append(("", "https://news.google.com/rss/search?q="
-                    + quote_plus(f'({any_of}) ({SITES}) -"risk rating" -converter when:{when}') + "&hl=en-US&gl=US&ceid=US:en"))
+                    + quote_plus(f'({any_of}) ({sites}) -"risk rating" -converter when:{when}') + "&hl=en-US&gl=US&ceid=US:en"))
     return out
 
 
@@ -179,7 +189,7 @@ def _parse(outlet: str, content: bytes) -> list[dict]:
             if m:
                 title = title[: m.start()].strip()
         title = RUBRIC.sub("", title)
-        if NOISE.search(title):
+        if _noise(title, src):
             continue
         coins = tag(title, crypto=True)
         if coins:
@@ -203,6 +213,10 @@ def _fetch(src: tuple[str, str]) -> list[dict]:
         return []
 
 
+def _noise(title: str, outlet: str) -> bool:
+    return bool(NOISE.search(title) or (outlet in BACKUP and NOISE_BACKUP.search(title)))
+
+
 def _key(title: str) -> str:
     return re.sub(r"\W+", "", title.lower())[:70]
 
@@ -219,31 +233,33 @@ def merge(old: list[dict], fresh: list[dict], now: datetime) -> list[dict]:
         if ts < now - timedelta(hours=TTL_RARE_H) or ts > now + timedelta(minutes=10):
             continue
         # правила могли измениться с прошлого запуска — проверяем и уже опубликованное
-        coins = [] if NOISE.search(title) else tag(title, crypto=True)
+        coins = [] if _noise(title, i.get("outlet", "")) else tag(title, crypto=True)
         if not coins:
             continue
         k = _key(title)
         cur = seen.get(k)
         if cur is None:
             seen[k] = {**i, "coins": coins, "_ts": ts}
-        elif _google(cur) and not _google(i):
+        elif cur["outlet"] == i["outlet"] and _google(cur) and not _google(i):
             cur["link"] = i["link"]  # прямая ссылка на издание лучше, чем через Google
     items = sorted(seen.values(), key=lambda x: x["_ts"], reverse=True)
     direct = [i for i in items if not _google(i)]
     count: dict[str, int] = {}
     out = []
-    for i in items:
+    # сначала основные издания, потом запасные — и только туда, где новостей меньше RARE_MIN
+    for i in sorted(items, key=lambda x: x["outlet"] in BACKUP):
         # Google News часто знает статью под вторым заголовком: то же издание и монета, разница в несколько минут
         if _google(i) and any(d["outlet"] == i["outlet"] and set(d["coins"]) & set(i["coins"])
                               and abs(d["_ts"] - i["_ts"]) <= timedelta(minutes=10) for d in direct):
             continue
-        limit = PER_COIN if i["_ts"] >= now - timedelta(hours=TTL_H) else RARE_MIN
+        limit = PER_COIN if i["_ts"] >= now - timedelta(hours=TTL_H) and i["outlet"] not in BACKUP else RARE_MIN
         if all(count.get(c, 0) >= limit for c in i["coins"]):
             continue
         for c in i["coins"]:
             count[c] = count.get(c, 0) + 1
-        out.append({k: v for k, v in i.items() if k != "_ts"})
-    return out[:MAX_ITEMS]
+        out.append(i)
+    out.sort(key=lambda x: x["_ts"], reverse=True)
+    return [{k: v for k, v in i.items() if k != "_ts"} for i in out[:MAX_ITEMS]]
 
 
 def _google(i: dict) -> bool:
