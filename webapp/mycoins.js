@@ -140,7 +140,7 @@
   }
   const clip = (lines, n) => (lines.length <= n ? lines : lines.slice(0, n - 1).concat(lines[n - 1].replace(/[\s,.;:—-]+$/, "") + "…"));
 
-  /* card: {title, why, coins[], theme, bias, biasText, sources, ts} */
+  /* card: {title, why, coins[], theme, bias, biasText, sources, ts, rx: [{t, c}]} */
   async function draw(card) {
     const F = getComputedStyle(document.body).fontFamily;
     try { await Promise.all(["600 60px", "500 34px", "400 38px"].map((x) => document.fonts.load(`${x} Inter`, card.title + (card.why || "") + "Aя"))); } catch (e) { /* системный шрифт */ }
@@ -155,7 +155,7 @@
     font(400, 38);
     const why = card.why ? clip(wrap(c, card.why, inner - 80), 9) : [];
     const lh = Math.round(size * 1.22), top = 270, boxH = why.length ? 126 + why.length * 54 : 0;
-    const need = top + title.length * lh + (boxH ? 48 + boxH : 0) + 90 + 190;
+    const need = top + title.length * lh + (boxH ? 48 + boxH : 0) + 90 + 190 + ((card.rx || []).length ? 120 : 0);
     const H = Math.max(card.why ? 1350 : 1080, need);
     cv.width = W; cv.height = H;
     c.fillStyle = "#090B0F"; c.fillRect(0, 0, W, H);
@@ -183,8 +183,17 @@
       c.fillStyle = "#C4C7CC"; font(400, 38);
       why.forEach((l, n) => c.fillText(l, PAD + 40, y + 120 + n * 54));
     }
-    // низ: настрой, источники, адрес
+    // низ: реакция рынка, настрой, источники, адрес
     const fy = H - 84;
+    if ((card.rx || []).length) {
+      c.fillStyle = "#8D9299"; font(600, 28); c.fillText(_t("За час после новости"), PAD, fy - 168);
+      font(600, 40); let rxX = PAD;
+      card.rx.forEach((x) => {
+        const w = c.measureText(x.t).width;
+        if (rxX + w > W - PAD) return;
+        c.fillStyle = x.c === "up" ? "#3FB68B" : x.c === "down" ? "#E0645A" : "#C4C7CC"; c.fillText(x.t, rxX, fy - 112); rxX += w + 44;
+      });
+    }
     c.strokeStyle = "rgba(255,255,255,.1)"; c.lineWidth = 2; c.beginPath(); c.moveTo(PAD, fy - 74); c.lineTo(W - PAD, fy - 74); c.stroke();
     font(500, 30);
     let x = PAD;

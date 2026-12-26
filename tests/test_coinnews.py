@@ -87,6 +87,8 @@ def test_export_site_writes_coins_and_tags(tmp_path, monkeypatch):
     monkeypatch.setattr(cn.requests, "get", lambda url, **k: R() if "coindesk.com/arc" in url else (_ for _ in ()).throw(OSError("offline")))
     monkeypatch.setattr(bot, "llm_config", lambda: None)
     monkeypatch.setattr(bot, "translate", lambda s: "Перевод")
+    import newsreact
+    monkeypatch.setattr(newsreact, "series_for", lambda src: [])
     for k in ("TELEGRAM_BOT_TOKEN", "WEBAPP_URL", "WEBAPP_URL_OLD"):
         monkeypatch.delenv(k, raising=False)
     bot.export_site(str(tmp_path), NOW, {"news": [{"title_en": "Fed holds", "title": "ФРС", "assets": "BTC"}],

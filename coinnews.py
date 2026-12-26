@@ -105,7 +105,7 @@ _LIST_RX = {t: re.compile(rf"(?<![\w$]){t}(?!\w)") for t, *_ in COINS}
 
 def tag(title: str, assets: str = "", handle: str = "", crypto: bool = False) -> list[str]:
     """Монеты, о которых текст. assets — короткий список активов от ИИ: там тикеры однозначны.
-    crypto — заголовок из крипто-издания: имена вроде Avalanche и Cosmos там означают монету."""
+    crypto — заголовок из крипто-издания: имена вроде Avalanche и тикеры вроде TON там означают монету."""
     title, assets = title or "", assets or ""
     out = []
     # «XRP and SOL dominate ETF flows as ZEC, HYPE emerge»: рядом с однозначным тикером строгие тоже однозначны
@@ -113,7 +113,7 @@ def tag(title: str, assets: str = "", handle: str = "", crypto: bool = False) ->
     for t, tick, name in _RX:
         text = _BCH.sub(" ", title) if t == "BTC" else title
         if tick.search(text) or name.search(text) or _LIST_RX[t].search(assets) or name.search(assets) \
-                or (listed and t in STRICT and _LIST_RX[t].search(title)) \
+                or ((listed or crypto) and t in STRICT and _LIST_RX[t].search(title)) \
                 or (crypto and t in _CRYPTO_RX and _CRYPTO_RX[t].search(title)):
             out.append(t)
     h = HANDLES.get(handle.lower().lstrip("@")) if handle else None

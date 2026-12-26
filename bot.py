@@ -188,6 +188,7 @@ def cluster(items: list[dict]) -> list[dict]:
         confirm = 2.0 * math.log2(len(outlets)) if len(outlets) > 1 else 0.0
         c["score"] = kw + tier + confirm if kw > 0 else kw
         c["ts"] = max(i["ts"] for i in c["items"])
+        c["ts0"] = min(i["ts"] for i in c["items"])   # первая публикация — от неё считаем реакцию рынка
     return sorted(clusters, key=lambda c: c["score"], reverse=True)
 
 
@@ -794,6 +795,7 @@ def news_export(chosen, ai, tr) -> list[dict]:
             "outlets": len(c["outlets"]),
             "trust": re.sub(r"<[^>]+>", "", trust_badge(c)),
             "ts": c["ts"].isoformat(),
+            "ts0": c["ts0"].isoformat(),
             "links": [{"outlet": i["outlet"], "url": i["link"]} for i in _uniq_by_outlet(c["items"])[:5]],
             "i18n": it.get("i18n") or {},
         })
@@ -950,6 +952,12 @@ def export_site(out_dir: str, now: datetime, payload: dict) -> None:
     except Exception as e:  # noqa: BLE001
         print(f"[coins] разметка: {type(e).__name__}: {e}", file=sys.stderr)
     coins = coin_news(now)
+    try:
+        import newsreact
+        newsreact.update(data.get("news"), now, digest=True)
+        newsreact.update(coins.get("items"), now, digest=False)
+    except Exception as e:  # noqa: BLE001
+        print(f"[reaction] {type(e).__name__}: {e}", file=sys.stderr)
     if coins.get("coins"):
         with open(os.path.join(out_dir, "data", "coins.json"), "w", encoding="utf-8") as f:
             json.dump(coins, f, ensure_ascii=False)

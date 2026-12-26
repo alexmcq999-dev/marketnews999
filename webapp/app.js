@@ -413,12 +413,21 @@
   const ICON_SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4M6 11H5v9h14v-9h-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const shareCards = new Map();   // ключ → данные карточки для кнопки «Поделиться»
   function shareKey(card) { const k = String(shareCards.size + 1); shareCards.set(k, card); return k; }
+  // реакция рынка за час после публикации (newsreact.py)
+  function newsRx(n, full) {
+    const rx = n.rx || [];
+    if (!rx.length) return "";
+    const top = Math.max(0, ...rx.map((x) => x.k || 0));
+    const note = !full ? "" : top >= 2 ? _t("заметно сильнее обычного") : top && top < 1 ? _t("обычное колебание") : "";
+    return `<div class="ce-rx n-rx"><span>${n.rx_full ? _t("За час после новости") : _t("Реакция (идёт час)")}</span>${rx.map(rxChip).join("")}${note ? `<em>${note}</em>` : ""}</div>`;
+  }
+  const rxText = (n) => (n.rx_full ? (n.rx || []).slice(0, 3).map((x) => ({ t: `${x.asset} ${x.value > 0 ? "+" : x.value < 0 ? "−" : ""}${Math.abs(x.value).toFixed(2)}%`, c: x.k != null && x.k < 1 ? "" : x.value > 0 ? "up" : "down" })) : []);
   function newsCard(n) {
     const ru = I18.lang === "ru", nb = state.mode === "simple";
     const { title, assets, why, summary, watch } = newsText(n);
     const whyBox = why ? `<div class="insight impact ${nb ? "nb-why" : ""}"><b>${ICON_IMPACT}${nb ? _t("Что это значит для рынка") : _t("Влияние на рынки")}</b>${esc(why)}</div>` : "";
     const theme = _t((n.themes || [])[0] || "Рынки");
-    const sk = shareKey({ title, why, coins: n.coins, theme, bias: n.bias, biasText: BIAS[n.bias] || "", sources: (n.links || []).map((l) => l.outlet).slice(0, 3).join(", "), ts: n.ts });
+    const sk = shareKey({ title, why, coins: n.coins, theme, bias: n.bias, biasText: BIAS[n.bias] || "", sources: (n.links || []).map((l) => l.outlet).slice(0, 3).join(", "), ts: n.ts, rx: rxText(n) });
     return `<article class="news-card glass">
         <div class="news-head">
           <span class="theme-pill">${esc(n.emoji)} ${esc(theme)}</span>
@@ -434,6 +443,7 @@
           ${n.bias && BIAS[n.bias] ? `<span class="bias ${n.bias}">${BIAS[n.bias]}</span>` : ""}
           ${assets ? `<span class="tag">${esc(assets)}</span>` : ""}
         </div>` : ""}
+        ${newsRx(n, true)}
         <div class="trust pro-only">${esc(loc(n.trust))}</div>
         <div class="links">${(n.links || []).map((l) => `<button data-url="${esc(l.url)}">${esc(l.outlet)} ↗</button>`).join("")}<button class="share-b" data-share="${sk}">${ICON_SHARE}${_t("Поделиться")}</button></div>
       </article>`;
@@ -474,8 +484,8 @@
     if (heads.length) {
       h += `<div class="cn-list">${shown.map((i) => {
         const title = MC.headline(i), t = new Date(i.ts).getTime();
-        const sk = shareKey({ title, coins: i.coins, sources: i.outlet, ts: i.ts });
-        return `<div class="cn-item"><button class="cn-open" data-url="${esc(i.link)}"><span class="cn-meta">${t > seen && seen > 1 ? `<i class="cn-new" title="${_t("Новое")}"></i>` : ""}<b>${esc(i.coins.filter((c) => sel.includes(c)).concat(i.coins.filter((c) => !sel.includes(c))).slice(0, 3).join(" · "))}</b> ${esc(i.outlet)} · ${ago(i.ts)}</span><span class="cn-title">${esc(title)}</span></button>
+        const sk = shareKey({ title, coins: i.coins, sources: i.outlet, ts: i.ts, rx: rxText(i) });
+        return `<div class="cn-item"><button class="cn-open" data-url="${esc(i.link)}"><span class="cn-meta">${t > seen && seen > 1 ? `<i class="cn-new" title="${_t("Новое")}"></i>` : ""}<b>${esc(i.coins.filter((c) => sel.includes(c)).concat(i.coins.filter((c) => !sel.includes(c))).slice(0, 3).join(" · "))}</b> ${esc(i.outlet)} · ${ago(i.ts)}</span><span class="cn-title">${esc(title)}</span>${newsRx(i, false)}</button>
           <button class="cn-sh" data-share="${sk}" aria-label="${_t("Поделиться")}">${ICON_SHARE}</button></div>`; }).join("")}</div>`;
       if (heads.length > shown.length) h += `<button class="cn-more" data-m="more">${_t("Показать ещё")} · ${heads.length - shown.length}</button>`;
     }
@@ -486,7 +496,7 @@
     if (rest.length) h += `<div class="section-title">${_t("Двигает весь рынок")}</div><div class="cn-list">${rest.map((n) => {
       const x = newsText(n);
       return `<div class="cn-item"><button class="cn-open" data-m="news"><span class="cn-meta">${esc(_t((n.themes || [])[0] || "Рынки"))} · ${ago(n.ts)}</span><span class="cn-title">${esc(x.title)}</span></button></div>`; }).join("")}</div>`;
-    h += `<p class="hint">${_t("Заголовки профильных изданий, обновляются каждый час. Не финансовый совет.")}</p>`;
+    h += `<p class="hint">${_t("Заголовки профильных изданий, обновляются каждый час. Реакция — изменение цены за час после публикации: совпадение по времени, а не доказанная причина. Не финансовый совет.")}</p>`;
     box.innerHTML = h;
     bindNewsSwitch(box); bindPosts(box); bindCards(box);
     box.querySelectorAll(".cn-open[data-url]").forEach((b) => b.addEventListener("click", () => openLink(b.dataset.url)));
@@ -519,6 +529,7 @@
     if (state.data.news_updated) h += `<div class="issue">${_t("Выпуск")} ${fmtTime(state.data.news_updated, true)} ${_t("МСК ·")} ${news.length} ${news.length < 5 ? _t("события") : _t("событий")}</div>`;
 
     h += news.filter((n) => state.newsFilter === _t("Все") || (n.themes || []).includes(state.newsFilter)).map(newsCard).join("");
+    if (news.some((n) => (n.rx || []).length)) h += `<p class="hint">${_t("Реакция — изменение цены за час после публикации: совпадение по времени, а не доказанная причина. Серым — обычное колебание.")}</p>`;
     box.innerHTML = h;
     box.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { state.newsFilter = c.dataset.f; haptic(); renderNews(); }));
     bindCards(box);
@@ -634,7 +645,8 @@
   const TONE = { hawkish: [_t("ястребино"), "hawk"], dovish: [_t("голубино"), "dove"], neutral: [_t("нейтрально"), "flat"] };
   function rxChip(x) {
     const v = Number(x.value);
-    const cls = Math.abs(v) < (x.unit === "bp" ? 1 : 0.05) ? "flat" : v > 0 ? "up" : "down";
+    // k — во сколько раз сильнее обычного часового движения; слабее обычного — шум, цветом не выделяем
+    const cls = Math.abs(v) < (x.unit === "bp" ? 1 : 0.05) || (x.k != null && x.k < 1) ? "flat" : v > 0 ? "up" : "down";
     const val = x.unit === "bp" ? `${v > 0 ? "+" : ""}${v.toFixed(0)} ${_t("б.п.")}` : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
     return `<span class="rx ${cls}">${esc(x.asset)} ${val}</span>`;
   }
