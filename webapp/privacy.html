@@ -21,8 +21,8 @@
 <body>
 <main>
   <h1>CANDEL</h1>
-  <small>Last updated / Обновлено: 2026-11-21</small>
-  <nav><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Use</a><a href="#pro">CANDEL Pro</a><a href="#ru">Русский</a></nav>
+  <small>Last updated / Обновлено: 2026-12-27</small>
+  <nav><a href="#privacy">Privacy Policy</a><a href="#terms">Terms of Use</a><a href="#pro">Pricing</a><a href="#ru">Русский</a></nav>
 
   <h2 id="privacy">Privacy Policy</h2>
   <p>CANDEL ("the app") is a crypto market news and analytics app available as a Telegram Mini App and as a web app (candel.pages.dev).</p>
@@ -37,9 +37,9 @@
   <h3>Trading journal</h3>
   <p>If you connect an exchange to the trading journal, your read-only API key (or Hyperliquid wallet address) is stored <b>only on your device</b>, encrypted in the browser storage. Requests to the exchange are signed on your device. For BingX and Bitunix, which block browser requests, the signed request (public API key and a one-time signature, never the secret) is forwarded through our server without being stored. Your trades, tags and notes stay on your device; only when you ask for an AI review is an anonymous summary of your statistics sent to the AI model provider.</p>
   <h3>How we use it</h3>
-  <p>Only to sign you in, keep your settings, enforce fair-use limits, provide a subscription if you buy one, and send notifications you enabled. We do not sell your data and do not use it for advertising.</p>
+  <p>Only to sign you in, keep your settings, enforce fair-use limits, and send notifications you enabled. We do not sell your data and do not use it for advertising.</p>
   <h3>Processors</h3>
-  <p>Supabase (authentication and database), Google and Telegram (sign-in), Telegram Stars and Crypto Pay (payments — we receive only the payment status, amount and a transaction ID), OpenRouter (AI answers), Yandex Metrica (usage statistics), OneSignal (push notifications), GitHub Pages (hosting). Market data is loaded directly by your device from public exchange APIs and TradingView widgets.</p>
+  <p>Supabase (authentication and database), Google and Telegram (sign-in), OpenRouter (AI answers), Yandex Metrica (usage statistics), OneSignal (push notifications), Cloudflare Pages and GitHub Pages (hosting). Market data is loaded directly by your device from public exchange APIs and TradingView widgets.</p>
   <h3>Your rights</h3>
   <p>You can sign out at any time and request deletion of your account and data by writing to the CANDEL bot in Telegram. We delete it within 30 days.</p>
 
@@ -48,27 +48,24 @@
     <li>All content, signals, charts and AI answers are for information and education only and are <b>not financial advice</b>. Trading crypto assets carries a high risk of loss; you make your own decisions.</li>
     <li>Data comes from third-party sources and may be delayed or inaccurate. The app is provided "as is" without warranties.</li>
     <li>Do not abuse the service (automated scraping, attempts to bypass limits or access other users' data).</li>
-    <li>Paid features (CANDEL Pro) are described below and at the time of purchase.</li>
+    <li>All features are currently free, see <a href="#pro">Pricing</a>.</li>
   </ul>
 
-  <h2 id="pro">CANDEL Pro subscription</h2>
+  <h2 id="pro">Pricing</h2>
   <ul>
-    <li><b>What you get:</b> Pro Chart (multi-exchange candles, per-candle VWAP, volume profile, CVD, open interest, funding), the AI chart assistant with a higher daily limit, and the AI review of your trading journal.</li>
-    <li><b>Price:</b> $29.9 per month (1500 Telegram Stars in Telegram). <b>Free trial:</b> the first 3 days are free once per account, with no payment details; when the trial ends, PRO simply turns off unless you subscribe.</li>
-    <li><b>In Telegram</b> CANDEL Pro is a subscription paid in Telegram Stars. It renews automatically every 30 days until you cancel it in Telegram Settings → My Stars; access remains until the end of the paid period.</li>
-    <li><b>On the web</b> you can also pay in USDT via Crypto Pay (@CryptoBot). Each payment adds 30 days and does not renew automatically.</li>
-    <li>The subscription is linked to your CANDEL account, so access works in Telegram and on the web.</li>
-    <li><b>Support and refunds:</b> send /paysupport to the CANDEL bot. If a paid feature did not work for you, we will refund the payment for the current period.</li>
-    <li>Features may evolve over time; we do not remove core features of a period you have already paid for. Prices are shown before payment.</li>
+    <li><b>All CANDEL features are currently free</b>, including Pro Chart, the AI chart assistant, the trading journal and its AI review. There is nothing to buy in the app, and we do not ask for payment details.</li>
+    <li>The AI features have a daily usage limit.</li>
+    <li>If paid features appear later, we will update this page first and show the price before any payment. You will only pay if you choose to buy.</li>
+    <li>If you subscribed to CANDEL Pro earlier, you can cancel it in Telegram Settings → My Stars. For payment questions and refunds, send /paysupport to the CANDEL bot.</li>
   </ul>
 
   <hr>
   <h2 id="ru">Политика конфиденциальности и условия (кратко)</h2>
   <p><b>Что собираем:</b> при входе через Telegram или Google — имя, username, ссылку на фото, Telegram ID или email; настройки приложения (язык, режим); количество вопросов ИИ в день. Вопросы к ИИ и снимок графика отправляются провайдеру ИИ только для ответа и у нас не хранятся. Если включишь уведомления — идентификатор подписки OneSignal. Статистику посещений — какие разделы открываются, откуда пришёл визит (UTM-метки, сайт-источник), тип устройства и браузера — через Яндекс Метрику, без записи сеансов; источник первого визита сохраняется в профиле при входе.</p>
-  <p><b>Зачем:</b> только для входа, сохранения настроек, лимитов, подписки и уведомлений. Данные не продаём и не используем для рекламы.</p>
-  <p><b>Сервисы:</b> Supabase, Google, Telegram, Telegram Stars и Crypto Pay (оплата — получаем только статус, сумму и ID платежа), OpenRouter, Яндекс Метрика, OneSignal, GitHub Pages. Котировки телефон загружает напрямую с публичных API бирж и TradingView.</p>
+  <p><b>Зачем:</b> только для входа, сохранения настроек, лимитов и уведомлений. Данные не продаём и не используем для рекламы.</p>
+  <p><b>Сервисы:</b> Supabase, Google, Telegram, OpenRouter, Яндекс Метрика, OneSignal, Cloudflare Pages и GitHub Pages. Котировки телефон загружает напрямую с публичных API бирж и TradingView.</p>
   <p><b>Торговый журнал:</b> API-ключ биржи (только чтение) или адрес кошелька Hyperliquid хранится только на твоём устройстве в зашифрованном виде, запросы к бирже подписываются на устройстве. Для BingX и Bitunix подписанный запрос (публичный ключ и одноразовая подпись, без секрета) пересылается через наш сервер и не сохраняется. Сделки, теги и заметки остаются на устройстве; для ИИ-разбора отправляется только сводка статистики.</p>
-  <p><b>CANDEL Pro:</b> Pro Chart, ИИ-ассистент с повышенным лимитом и ИИ-разбор журнала. Цена — $29.9 в месяц (1500 звёзд в Telegram). Первые 3 дня — бесплатно, один раз на аккаунт и без оплаты: когда пробный период закончится, PRO просто выключится, если не оформить подписку. В Telegram — подписка за звёзды Telegram, продлевается автоматически каждые 30 дней, отменить можно в Настройках Telegram → Мои звёзды (доступ сохраняется до конца оплаченного периода). На сайте можно оплатить в USDT через Crypto Pay (@CryptoBot): каждый платёж добавляет 30 дней, без автопродления. Подписка привязана к аккаунту и работает и в Telegram, и на сайте. Вопросы и возвраты — команда /paysupport в боте CANDEL: если платная функция не заработала, вернём оплату за текущий период.</p>
+  <p><b>Стоимость:</b> сейчас все функции CANDEL бесплатны, включая Pro Chart, ИИ-ассистента, торговый журнал и ИИ-разбор. Покупать в приложении нечего, платёжные данные мы не спрашиваем. У функций с ИИ есть дневной лимит. Если платные функции появятся, сначала обновим эту страницу, а цену покажем до оплаты. Платить будешь, только если сам решишь купить. Если раньше оформлял CANDEL Pro, отменить подписку можно в Настройках Telegram → Мои звёзды. Вопросы по оплате и возвраты — команда /paysupport в боте CANDEL.</p>
   <p><b>Удаление:</b> напиши боту CANDEL в Telegram — удалим аккаунт и данные в течение 30 дней.</p>
   <p><b>Условия:</b> материалы, сигналы и ответы ИИ — не финансовый совет; торговля криптовалютой связана с высоким риском. Данные из сторонних источников могут быть неточными. Сервис предоставляется «как есть».</p>
 </main>
